@@ -1,0 +1,17 @@
+[
+  {
+    "id": "com.level29ent.crescentcitykingpin.theme_royal",
+    "type": "non-consumable",
+    "suggestedPriceUSD": "1.99"
+  },
+  {
+    "id": "com.level29ent.crescentcitykingpin.theme_midnight",
+    "type": "non-consumable",
+    "suggestedPriceUSD": "1.99"
+  },
+  {
+    "id": "com.level29ent.crescentcitykingpin.supporter",
+    "type": "non-consumable",
+    "suggestedPriceUSD": "2.99"
+  }
+]

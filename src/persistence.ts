@@ -7,7 +7,7 @@ export function parseSave(value: unknown): Save | null {
   const v = value as Save;
   if (v.version !== 2 || !Number.isFinite(v.savedAt) || v.savedAt <= 0) return null;
   const campaign = restoreCampaign(v.campaign);
-  return campaign ? { version: 2, savedAt: v.savedAt, campaign, player: v.player && typeof v.player === 'object' ? v.player : {} } : null;
+  return campaign ? { version: 2, savedAt: v.savedAt, campaign, player: v.player && typeof v.player === 'object' && !Array.isArray(v.player) ? v.player : {} } : null;
 }
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -34,18 +34,24 @@ async function database(write?: Save): Promise<unknown> {
 }
 export class SaveStore {
   private queue = Promise.resolve();
+  private lastSavedAt = 0;
   load(): Promise<Save | null> {
     return (async () => {
       let local: Save | null = null; let resetAt = 0;
-      try { local = parseSave(JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null')); resetAt = Number(localStorage.getItem(RESET_KEY) ?? 0); } catch { /* fall back to IndexedDB */ }
+      try { local = parseSave(JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null')); } catch { /* fall back to IndexedDB */ }
+      try { const reset=Number(localStorage.getItem(RESET_KEY) ?? 0); resetAt=Number.isFinite(reset)?reset:0; } catch { /* storage unavailable */ }
       let backup: Save | null = null;
       try { backup = parseSave(await database()); } catch { /* localStorage-only browser */ }
-      return [local, backup].filter((s): s is Save => !!s && s.savedAt > resetAt).sort((a, b) => b.savedAt - a.savedAt)[0] ?? null;
+      const latest=[local, backup].filter((s): s is Save => !!s && s.savedAt > resetAt).sort((a, b) => b.savedAt - a.savedAt)[0] ?? null;
+      this.lastSavedAt=Math.max(this.lastSavedAt,resetAt,latest?.savedAt??0);
+      return latest;
     })();
   }
   // localStorage is synchronous for pagehide; the IndexedDB mirror is serialized in the background.
   save(campaign: Campaign, player: Record<string, any>): { local: boolean; mirrored: Promise<boolean> } {
-    const snapshot: Save = JSON.parse(JSON.stringify({ version: 2, savedAt: Date.now(), campaign, player }));
+    // Keep writes ordered even if the device clock moves backward or two saves share a millisecond.
+      this.lastSavedAt=Math.max(Date.now(),this.lastSavedAt+1);
+      const snapshot: Save = JSON.parse(JSON.stringify({ version: 2, savedAt: this.lastSavedAt, campaign, player }));
     let local = false;
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot)); local = true; } catch { /* quota/private mode */ }
     let ok = false;
@@ -55,7 +61,8 @@ export class SaveStore {
   }
   async reset() {
     // Timestamp tombstone also excludes an old IDB snapshot if deleting the database is blocked.
-    localStorage.setItem(RESET_KEY, String(Date.now()));
+    this.lastSavedAt=Math.max(Date.now(),this.lastSavedAt);
+    localStorage.setItem(RESET_KEY, String(this.lastSavedAt));
     localStorage.removeItem(SAVE_KEY);
     await this.queue;
     try {
@@ -70,7 +77,9 @@ export class SaveStore {
 
 export function encodeSave(campaign:Campaign,player:Record<string,any>):string {
   const json=JSON.stringify({version:2,savedAt:Date.now(),campaign,player});
-  return 'CCK2.'+btoa(Array.from(new TextEncoder().encode(json),b=>String.fromCharCode(b)).join(''));
+  const bytes=new TextEncoder().encode(json);let binary='';
+  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return 'CCK2.'+btoa(binary);
 }
 export function decodeSave(code:string):Save|null{
   if(code.length>1000000||!code.startsWith('CCK2.'))return null;

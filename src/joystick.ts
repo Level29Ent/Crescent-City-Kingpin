@@ -25,9 +25,9 @@ export function mountJoystick(element: HTMLElement, enabled: () => boolean) {
     knob.style.transform = `translate(calc(-50% + ${result.knobX}px), calc(-50% + ${result.knobY}px))`;
     element.setAttribute('aria-valuetext',`Right ${result.x.toFixed(1)}, forward ${result.y.toFixed(1)}`);
   };
-  element.addEventListener('pointerdown',e => { if (!enabled() || pointer !== null) return; e.preventDefault(); pointer=e.pointerId; element.setPointerCapture(e.pointerId); move(e); });
+  element.addEventListener('pointerdown',e => { if (!enabled() || pointer !== null) return; e.preventDefault(); pointer=e.pointerId; try{element.setPointerCapture(e.pointerId);}catch{reset();return;} move(e); });
   element.addEventListener('pointermove',move);
   for (const event of ['pointerup','pointercancel','lostpointercapture'] as const) element.addEventListener(event,e => { if(e.pointerId===pointer)reset(); });
-  addEventListener('blur',reset); document.addEventListener('visibilitychange',reset);
+  addEventListener('blur',reset);addEventListener('orientationchange',reset);addEventListener('pagehide',reset); document.addEventListener('visibilitychange',reset);
   return { value, reset };
 }

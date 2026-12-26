@@ -397,11 +397,16 @@ const COLORS = [0xc0392b, 0x2471a3, 0xf1c40f, 0x1e8449, 0xe67e22, 0x8e44ad, 0xec
 const carModels: (GLTF | undefined)[] = [];
 /** Loads the detailed car models; cars made afterwards use them. */
 export async function loadCarModels(): Promise<void> {
+  // Only request models that actually exist; the standalone game ships with procedural cars.
+  const available=import.meta.glob('./assets/car-*.glb',{query:'?url',import:'default',eager:true}) as Record<string,string>;
+  const entries=["sedan", "sports", "taxi", "pickup"].map((n,i)=>({url:available['./assets/car-'+n+'.glb'],i})).filter(e=>!!e.url);
+  if(!entries.length)return;
   const loader = new GLTFLoader();
-  await Promise.all(["sedan", "sports", "taxi", "pickup"].map(async (n, i) => {
-    try { carModels[i] = await loader.loadAsync(new URL(`./assets/car-${n}.glb`, import.meta.url).href); } catch { /* keep procedural */ }
+  await Promise.all(entries.map(async ({url,i}) => {
+    try { carModels[i] = await loader.loadAsync(url!); } catch { /* keep procedural */ }
   }));
 }
+
 export function carColors(): number[] { return COLORS.slice(); }
 
 export function createCar(style: number, color: number): Car {

@@ -2,7 +2,8 @@
   "name": "Crescent City Kingpin",
   "description": "Rise from a corner po-boy shop to kingpin of modern-day New Orleans. Drive the French Quarter, take over rival turf in gunfights, run import deliveries and grow your clubs, boats and casino empire, solo or with friends.",
   "supportedDevices": [
-    "desktop"
+    "desktop",
+    "mobile"
   ],
   "maximumPlayers": 4,
   "tags": [

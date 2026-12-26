@@ -23,8 +23,26 @@ export class AudioController {
   private worldPlaying=false;
   private timer: ReturnType<typeof setInterval> | undefined;
   constructor(signal: AbortSignal) { signal.addEventListener('abort', () => this.dispose(), { once: true }); }
+  private suspended=false;
+  suspend(paused:boolean){
+    this.suspended=paused;
+    if(!this.ctx)return;
+    if(paused)void this.ctx.suspend().catch(()=>{});
+    else void this.ctx.resume().catch(()=>{});
+  }
+  uiCue(kind:'tap'|'reward'|'chain'){
+    if(!this.ctx||this.suspended)return;
+    if(kind==='tap'){this.tone(this.buses.sfx,520,600,.045,.035,'sine');return;}
+    const notes=kind==='reward'?[392,494,587,784,988]:[587,740,880];
+    notes.forEach((f,i)=>{
+      const c=this.ctx!;const t=c.currentTime+i*.065;
+      const o=c.createOscillator(),g=c.createGain();o.type='triangle';o.frequency.setValueAtTime(f,t);
+      g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.075,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.24);
+      o.connect(g).connect(this.buses.sfx);o.start(t);o.stop(t+.26);o.onended=()=>{o.disconnect();g.disconnect();};
+    });
+  }
   start() {
-    if (this.ctx) { void this.ctx.resume(); return; }
+    if (this.ctx) { if(!this.suspended)void this.ctx.resume().catch(()=>{}); return; }
     try { this.ctx = new AudioContext(); } catch { return; }
     const c = this.ctx;
     const limiter = c.createDynamicsCompressor();
@@ -56,7 +74,7 @@ export class AudioController {
       if (this.beat % 8 === 0 && this.ambience.frequency.value > 700) this.tone(this.buses.ambient, 1800, 1200, .15, .025, 'sine');
       this.beat++;
     }, 225);
-    void c.resume();
+    void c.resume().catch(()=>{});
   }
   world(active:boolean){this.worldPlaying=active;}
   station(radio:'jazz'|'bounce'|'news'|'off',district:number){this.radio=radio;this.district=district;}

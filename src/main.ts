@@ -78,6 +78,8 @@ import {inspectSupplies,atSupply,useMedkit} from './building-activities.ts';
 import {addEntranceArt} from './entrance-art.ts';
 import {createStreetLife} from './street-life.ts';
 import { createWeather } from './weather.ts';
+import { mountLevel29Hub } from './level29-hub.ts';
+import './level29-hub.css';
 // Reserve the toolbar's actual wrapped height (including the optional parade button).
 const toolbar = document.getElementById('toolbar')!;
 new ResizeObserver(() => {
@@ -104,7 +106,7 @@ const dist2 = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.95;
 $("app").appendChild(renderer.domElement);
@@ -468,6 +470,20 @@ function updateHud() {
   $("speed").textContent = P.car ? `${sp} km/h · CONDITION ${Math.round(P.car.condition)}%` : "";
 }
 
+
+// Level 29 local release layer: progression, settings, branding and platform lifecycle.
+let hub:ReturnType<typeof mountLevel29Hub>|null=null;
+const clearTouchActions:(()=>void)[]=[];
+function haptic(pattern:number|number[]){
+ if(!hub?.haptics()||document.hidden)return;
+ try{
+  const cap=(window as any).Capacitor;
+  const native=cap?.isNativePlatform?.()?cap.Plugins?.Haptics:null;
+  if(native?.vibrate){void native.vibrate({duration:Array.isArray(pattern)?pattern.reduce((a,b)=>a+b,0):pattern}).catch(()=>{});}
+  else navigator.vibrate?.(pattern);
+ }catch{/* Haptics are optional. */}
+}
+
 // ───────── input ─────────
 const keys = new Set<string>();
 const joystick=mountJoystick($('moveJoystick'),()=>playing&&!managing&&!shopOpen);
@@ -489,7 +505,7 @@ let mouseDown = false;
 let lookDragging=false;
 let aimHeld = false;
 addEventListener("keydown", (e) => {
-  if(replayPreparing)return;
+  if(replayPreparing||hub?.isOpen())return;
   if ((e.target as HTMLElement)?.matches("input, select, textarea")) return;
   const action=canonicalKey(C.accessibility,e.code);if(action===null)return;
   if(phoneOpen){if(action==='KeyP'||action==='Escape'){e.preventDefault();closeCityPhone();}return;}
@@ -556,6 +572,7 @@ function lock() {
 let locked = false;
 document.addEventListener("pointerlockchange", () => { locked = document.pointerLockElement === renderer.domElement || locked; });
 function startPlaying(){
+  if(hub?.isOpen())return;
   phoneOpen=false;$('cityPhone').hidden=true;weaponWheelOpen=false;$('weaponWheel').hidden=true;actionHeld=false;
   const state=missionSession();
   playing=state.playing;managing=state.managing;shopOpen=state.shopOpen;balcony=state.balcony;
@@ -572,6 +589,7 @@ function finishIntro(){
 $('skipIntro').onclick=finishIntro;
 $('replayIntro').onclick=()=>beginIntro();
 function beginIntro(){
+  if(hub?.isOpen())return;
   introElapsed=0;introActive=true;playing=false;
   $('start').style.display='none';$('cinematic').hidden=false;$('hud').style.display='none';
   keys.clear();joystick.reset();mouseDown=aimHeld=false;locked=false;
@@ -818,6 +836,8 @@ function hurt(dmg: number,source?:{x:number;z:number}) {
   $("hurt").style.opacity = "1";
   setTimeout(() => ($("hurt").style.opacity = "0"), 120);
   sfx("hurt", 0.6);
+  haptic(P.hp<=0?[60,40,100]:25);
+  if(P.hp<=0)hub?.died();
   if (P.hp <= 0) {
     P.hp = 0;
     P.deadT = RESPAWN_SECONDS;
@@ -1294,6 +1314,7 @@ function updateEconomy(dt: number) {
       const bonus = deliveryBonus(j.pay, j.t, j.duration);
       C.dirty += Math.round((j.pay + bonus) * (1 + crewPayout()) * peakMultiplier(C.clock,C.heat));
       P.streak++;
+      hub?.delivery();
       feed(`Delivery #${P.streak}: +$${j.pay} + $${bonus} speed bonus!`);
       sfx("cash");
       P.job = null;target=null;selectedLocation=null;saveGame();
@@ -1606,8 +1627,9 @@ document.addEventListener('visibilitychange', () => {
     if (playing && !managing && !shopOpen) {
       pausedForHidden = true; playing = false; $('go').textContent = 'RESUME'; $('start').style.display = 'flex';
     }
-    sound.engine(null); sound.siren(false);
+    releaseAllTouch();sound.engine(null); sound.siren(false);sound.suspend(true);
   } else {
+    sound.suspend(false);
     if (hiddenSince !== null) {
       const earnings = offlineProgress(C, (Date.now() - hiddenSince) / 1000); hiddenSince = null;
       if (earnings.seconds > 60) showWelcome(earnings);
@@ -1619,10 +1641,18 @@ document.addEventListener('visibilitychange', () => {
 // Touch controls use held pointer state, not one-shot clicks. Drag the right side to look.
 for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-control]'))) {
   const code = element.dataset.control!;
-  const release = () => { if (code === 'fire') mouseDown = false; else if (code === 'aim') aimHeld = false; else keys.delete(code); };
+  let owner:number|null=null;
+  const release = (e:PointerEvent) => {
+    if(owner!==e.pointerId)return;
+    owner=null;element.classList.remove('l29-pressed');
+    if (code === 'fire') mouseDown = false; else if (code === 'aim') aimHeld = false; else keys.delete(code);
+  };
+  const clear=()=>{owner=null;element.classList.remove('l29-pressed');if(code==='fire')mouseDown=false;else if(code==='aim')aimHeld=false;else keys.delete(code);};
+  clearTouchActions.push(clear);
   element.addEventListener('pointerdown', e => {
-    e.preventDefault(); if (!playing || managing || shopOpen) return;
-    element.setPointerCapture(e.pointerId);
+    e.preventDefault(); if (!playing || managing || shopOpen || owner!==null) return;
+    try{element.setPointerCapture(e.pointerId);}catch{return;}
+    owner=e.pointerId;element.classList.add('l29-pressed');haptic(8);
     if (code === 'fire') mouseDown = true;
     else if (code === 'aim') aimHeld = true;
     else if(code==='cover')crouched=!crouched;
@@ -1645,6 +1675,7 @@ let touchLook: { id: number; x: number; y: number } | null = null;
 renderer.domElement.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'touch' || !playing || managing || shopOpen) return;
   e.preventDefault();
+  if(touchLook)return;
   touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId);
 });
 renderer.domElement.addEventListener('pointermove', e => {
@@ -1652,8 +1683,15 @@ renderer.domElement.addEventListener('pointermove', e => {
   yaw -= (e.clientX - touchLook.x) * .004*C.lifestyle.lookSensitivity; pitch = Math.max(-.7, Math.min(.45, pitch - (e.clientY - touchLook.y) * .004*C.lifestyle.lookSensitivity*(C.lifestyle.invertLook?-1:1)));
   touchLook.x = e.clientX; touchLook.y = e.clientY;
 });
-renderer.domElement.addEventListener('pointerup', () => touchLook = null);
-renderer.domElement.addEventListener('pointercancel', () => touchLook = null);
+for(const event of ['pointerup','pointercancel','lostpointercapture'] as const)
+  renderer.domElement.addEventListener(event,e=>{if(touchLook?.id===e.pointerId)touchLook=null;});
+function releaseAllTouch(){
+  clearTouchActions.forEach(clear=>clear());touchLook=null;keys.clear();joystick.reset();
+  lookDragging=false;mouseDown=aimHeld=false;actionHeld=false;raidInteractHeld=false;
+}
+addEventListener('blur',releaseAllTouch);
+addEventListener('orientationchange',()=>{releaseAllTouch();if(playing&&!managing&&!shopOpen)pauseRun();});
+
 function showWelcome(earnings: { seconds: number; income: number; heat: number }) {
   const modal = $('welcome'); modal.hidden = false;
   $('offlineReport').textContent = `Away ${Math.floor(earnings.seconds / 60)} minutes (24h cap). Your controlled corners earned $${earnings.income.toLocaleString()} dirty cash at 35% rate and accumulated ${earnings.heat} heat. Daily wages were processed where due. No turf means no passive income.`;
@@ -2032,7 +2070,7 @@ function updateMicroEvents(dt:number){
  if(C.legacy.lastHeat>=30&&C.heat<30){C.legacy.copsOutrun++;saveGame();}C.legacy.lastHeat=C.heat;
  effectClock-=dt;if(effectClock<=0){effectClock=.12;if(boosting&&P.car){tireSmoke.burst(P.x-Math.sin(P.car.h)*2,.2,P.z-Math.cos(P.car.h)*2);sound.nitro();}}
 }
-function pauseRun(){playing=false;keys.clear();joystick.reset();mouseDown=aimHeld=false;$('pauseMenu').hidden=false;locked=false;document.exitPointerLock();}
+function pauseRun(){releaseAllTouch();playing=false;keys.clear();joystick.reset();mouseDown=aimHeld=false;$('pauseMenu').hidden=false;locked=false;document.exitPointerLock();}
 $('endLegacy').onclick=()=>{$('end').style.display='none';empire.open('Progress');};
 $('pauseButton').onclick=pauseRun;$('resumeRun').onclick=startPlaying;$('pauseSave').onclick=()=>saveGame(true);
 $('exportSave').onclick=()=>{if(practice){$('saveNotice').textContent='Export is disabled during replay. Return to your saved campaign first.';return;}saveGame();const code=encodeSave(C,snapshotPlayer());$<HTMLTextAreaElement>('importCode').value=code;$('saveNotice').textContent='Copy this code to your other device. Keep it private: it contains your alias and progress.';};
@@ -2084,13 +2122,14 @@ $('missionDismiss').onclick=()=>{$('missionPanel').hidden=true;noticeUntil=0;};
 $('replayReturn').onclick=()=>location.reload();$('stopReplay').onclick=()=>location.reload();
 
 // ───────── main loop ─────────
-const clock = new THREE.Clock();
+let previousFrameTime=performance.now();
+const clock={getDelta(){const now=performance.now();const delta=Math.max(0,(now-previousFrameTime)/1000);previousFrameTime=now;return delta;}};
 let hudT = 0;
 let miniT = 0;
 function frame() {
   requestAnimationFrame(frame);
   if(!playing||document.hidden){actionHeld=false;}
-  if(weaponWheelOpen||phoneOpen){clock.getDelta();return;}
+  if(weaponWheelOpen||phoneOpen){document.body.classList.add("l29-menu");clock.getDelta();return;}
   const menuObscuresControls = weaponWheelOpen || !$('replayResult').hidden || !$('storyEpilogue').hidden || !$('pauseMenu').hidden || introActive || managing || shopOpen || $("start").style.display !== "none";
   toolbar.classList.toggle("menu-obscured", menuObscuresControls);
   $("touchControls").classList.toggle("menu-obscured", menuObscuresControls);
@@ -2154,8 +2193,11 @@ function frame() {
   sound.intensity(playing&&!managing&&!inside&&(boosting||C.heat>=30),conditions(C.clock).night);
   if(time>bossWarningUntil)$('bossWarning').hidden=true;
   if(neighborhoodUntil&&time>neighborhoodUntil)$('neighborhoodIntro').hidden=true;
+  hub?.update(dt);
+  const menuOpen=hub?.isOpen()||weaponWheelOpen||phoneOpen||!$('replayResult').hidden||!$('storyEpilogue').hidden||!$('pauseMenu').hidden||introActive||managing||shopOpen||$('start').style.display!=='none';
+  document.body.classList.toggle('l29-menu',!!menuOpen);
   updateCamera(dt);
-  if(shake>0&&C.accessibility.shake>0&&!matchMedia('(prefers-reduced-motion: reduce)').matches){shake=Math.max(0,shake-dt*2);camera.position.x+=(Math.random()-.5)*shake*.2*C.accessibility.shake;camera.position.y+=(Math.random()-.5)*shake*.1*C.accessibility.shake;}
+  if(shake>0&&!hub?.reduced()&&C.accessibility.shake>0&&!matchMedia('(prefers-reduced-motion: reduce)').matches){shake=Math.max(0,shake-dt*2);camera.position.x+=(Math.random()-.5)*shake*.2*C.accessibility.shake;camera.position.y+=(Math.random()-.5)*shake*.1*C.accessibility.shake;}
   lootBag.visible=!inside&&!P.car&&!!C.pursuits.active?.raid?.bag;lootBag.position.set(P.x+Math.cos(P.heading)*.45,.7,P.z-Math.sin(P.heading)*.45);lootBag.rotation.y=P.heading;
   if(inside){renderPass.scene=inside.room.scene;contactShadows.scene=inside.room.scene;if(graphics.bloom)composer.render();else renderer.render(inside.room.scene,camera);return;}
   renderPass.scene=scene;contactShadows.scene=scene;
@@ -2176,6 +2218,66 @@ function frame() {
   }
   if (graphics.bloom) composer.render();
   else renderer.render(scene, camera);
+}
+
+
+hub=mountLevel29Hub({
+ campaign:C,scene,
+ open(fromPause){
+  if(replayPreparing||introActive)return false;
+  if(fromPause){if($('pauseMenu').hidden)return false;$('pauseMenu').hidden=true;}
+  else if($('start').style.display==='none')return false;
+  releaseAllTouch();document.exitPointerLock();sound.start();return true;
+ },
+ close(to){
+  if(to==='pause')$('pauseMenu').hidden=false;
+  updateHud();
+ },
+ save(){saveGame();},
+ cue(kind){sound.start();sound.uiCue(kind);if(kind==='reward')haptic([20,30,35]);else if(kind==='chain')haptic(12);},
+ haptic,
+ audioChanged(){sound.configure(C.audio);$('mute').textContent=C.audio.muted?'UNMUTE':'MUTE';},
+ context(){
+  const district=districtAt(P.x,P.z);
+  return {x:P.x,z:P.z,driving:!!P.car,indoor:!!inside,dead:P.deadT>0,hp:P.hp,district,
+   districtName:DISTRICTS.find(d=>d.id===district)?.name??'New Orleans',
+   active:playing&&!managing&&!shopOpen&&!document.hidden&&!P.won,practice:!!practice};
+ }
+});
+document.addEventListener('click',e=>{
+ const b=(e.target as HTMLElement)?.closest?.('button');
+ if(b&&!b.disabled&&!b.closest('#touchControls'))sound.uiCue('tap');
+});
+
+// WebGL context loss: save and pause; Three.js restores its resources when the context returns.
+renderer.domElement.addEventListener('webglcontextlost',e=>{
+ e.preventDefault();saveGame();releaseAllTouch();
+ if(playing&&!managing&&!shopOpen)pauseRun();
+ feed('Graphics interrupted. Your progress was saved; waiting for graphics to recover.');
+});
+renderer.domElement.addEventListener('webglcontextrestored',()=>{applyGraphics();feed('Graphics restored.');});
+
+const nativeCap=(window as any).Capacitor;
+const isNative=!!nativeCap?.isNativePlatform?.();
+if(isNative){
+ const app=nativeCap.Plugins?.App;
+ void app?.addListener?.('appStateChange',({isActive}:{isActive:boolean})=>{
+  if(!isActive){saveGame();releaseAllTouch();if(playing&&!managing&&!shopOpen)pauseRun();sound.suspend(true);}
+  else sound.suspend(false);
+ });
+ void app?.addListener?.('backButton',()=>{
+  if(hub?.isOpen())hub.close();
+  else if(!$('pauseMenu').hidden)startPlaying();
+  else if(phoneOpen)closeCityPhone();
+  else if(weaponWheelOpen)closeWeaponWheel();
+  else if(shopOpen)closeShop();
+  else if(empire.isOpen())empire.close();
+  else if(introActive)finishIntro();
+  else if(playing)pauseRun();
+ });
+}else if(import.meta.env.PROD&&'serviceWorker' in navigator){
+ addEventListener('load',()=>{void navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{/* The game remains playable online. */});});
+ if(document.readyState==='complete')void navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
 }
 
 feed("No free idle income: capture corners via Empire / M. Mama Nola's is your safehouse.");
