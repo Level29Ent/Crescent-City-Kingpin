@@ -192,7 +192,7 @@ export function mountLevel29Hub(h:HubHooks){
     ['La Familia','Another Level 29 crime story.','https://la-familia-38e.pages.dev/'],
     ['Godlight','Discover the world of Godlight.','https://godlight.app/'],
     ['Cargo Quest 2','Take on a new cargo adventure.','https://cargo-quest-2.pages.dev/'],
-    ['All Level 29 games','See the full collection on level29ent.com.','https://level29ent.com/'],
+    ['All Level 29 games','See the full collection and beta playtests at level29ent.com/beta.','https://level29ent.com/beta'],
    ];
    for(const [name,desc,url] of games){const box=card(name!,desc);const a=el('a','Open '+name+' ↗','l29-link');a.href=url!;a.target='_blank';a.rel='noopener noreferrer';box.append(a);}
   }
