@@ -13,6 +13,24 @@ import {mountShowroom} from './showroom.ts';
 import { owns } from './expansion.ts';
 import { renderExpansion } from './expansion-ui.ts';
 import { ACHIEVEMENTS, BLOCKS, EVENTS, GOODS, SPECIALISTS, bonus, heist, hire, launder, layLow, price, salePrice, revenuePerMinute, settleWages, trade, type Campaign } from './campaign.ts';
+
+// The global leaderboard lives on the Level 29 Cloudflare Worker so the iOS app
+// (which has no /api routes of its own) and the web build share the same boards.
+const LEADERBOARD_SERVICE = 'https://crescent-city-kingpin-leaderboard.l3v3l29.workers.dev/api/leaderboard';
+function leaderboardUrl() {
+  const host = typeof location !== 'undefined' ? location.hostname : '';
+  // Same-origin /api/leaderboard only exists on the Vercel deployment.
+  if (/\.vercel\.app$/.test(host)) return '/api/leaderboard';
+  return LEADERBOARD_SERVICE;
+}
+function leaderboardPlayerId() {
+  try {
+    let id = localStorage.getItem('cck-leaderboard-player');
+    if (!id || !/^[a-f0-9-]{36}$/.test(id)) { id = crypto.randomUUID(); localStorage.setItem('cck-leaderboard-player', id); }
+    return id;
+  } catch { return undefined; }
+}
+
 export type EmpireHooks = {
   contactPosition():ContactPosition;creatingCharacter():boolean;
   retryCheckpoint():void;retryAction():void;replay(key:string,challenge:'finish'|'quiet'|'speed'):void;stopReplay():void;replaying():boolean;garage():boolean;room():string|null;service(action:'meal'|'treatment'|'repair'):void; trackLocation(p:MapLocation):void; retire():void;travel(x:number,z:number):void;repair():void; milestone():void; missionStarted():void; characterConfirmed():void; backRoom():void; buildings(): readonly {id:string;name:string;x:number;z:number}[]; enterBuilding(id:string):void; campaign: Campaign; pause(open: boolean): void; changed(): void; notice(text: string): void;
@@ -188,7 +206,7 @@ export function createEmpireUI(h: EmpireHooks) {
       const result = el('div', 'Loading global scores…'); content.append(result);
       const show = async () => {
         try {
-          const response = await fetch('/api/leaderboard'); const data = await response.json();
+          const response = await fetch(leaderboardUrl()); const data = await response.json();
           if (!response.ok) throw new Error(data.error || 'Leaderboard unavailable');
           if (selected !== 'Leaderboard') return;
           result.replaceChildren();
@@ -203,7 +221,7 @@ export function createEmpireUI(h: EmpireHooks) {
       button(content, 'Submit my public score', () => {
         void (async () => {
           try {
-            const r = await fetch('/api/leaderboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ daily:c.legacy.daily?.finished?{date:c.legacy.daily.date,ms:Math.round(c.legacy.daily.best!*1000)}:undefined, name: c.alias, cleaned: Math.floor(c.stats.cleaned), captured: c.stats.captured, heat: Math.floor(c.stats.maxHeat) }) });
+            const r = await fetch(leaderboardUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playerId: leaderboardPlayerId(), daily:c.legacy.daily?.finished?{date:c.legacy.daily.date,ms:Math.round(c.legacy.daily.best!*1000)}:undefined, name: c.alias, cleaned: Math.floor(c.stats.cleaned), captured: c.stats.captured, heat: Math.floor(c.stats.maxHeat) }) });
             const data = await r.json(); if (!r.ok) throw new Error(data.error || 'Submission failed');
             h.notice('Score submitted.'); void show();
           } catch (e) { h.notice(e instanceof Error ? e.message : 'Submission unavailable'); }

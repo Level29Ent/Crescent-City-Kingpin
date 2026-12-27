@@ -1,0 +1,8 @@
+{
+  "name": "crescent-city-kingpin-leaderboard",
+  "main": "./leaderboard-worker.js",
+  "compatibility_date": "2025-10-08",
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "KingpinLeaderboard" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["KingpinLeaderboard"] }]
+}
