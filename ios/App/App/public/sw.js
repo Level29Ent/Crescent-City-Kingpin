@@ -1,4 +1,4 @@
-const CACHE='crescent-city-2aa0e1303022';
+const CACHE='crescent-city-f1a34e0ba074';
 const ASSETS=["./assets/index-5KqNO9i4.css","./assets/index-C5ZcmfIV.js","./assets/three-Cod7YAPt.js","./brand/icon-180.png","./brand/icon-192.png","./brand/icon-32.png","./brand/icon-512.png","./brand/level29-logo.png","./favicon.ico","./index.html","./manifest.webmanifest","./privacy.html"];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));
