@@ -1,0 +1,140 @@
+
+body.console-game #hud > :not(#consoleHud):not(#consoleDialogue):not(#hurt):not(#cross):not(#damageDirection){display:none!important}
+body.console-game #toolbar{display:none!important}
+body.console-game #l29Effects,body.console-game #l29Chain,body.console-game #cashBurst,body.console-game #milestoneToast{display:none!important}
+body.console-game #hud #consoleHud{position:absolute;inset:0;pointer-events:none;display:block}
+body.console-game .console-map-wrap{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));width:112px;height:112px;border-radius:50%;overflow:hidden;border:2px solid rgba(235,220,185,.8);box-shadow:0 3px 14px #0008;pointer-events:auto;cursor:pointer;touch-action:none}
+body.console-game .console-map-wrap .minimap-card{position:absolute!important;inset:0!important;width:112px!important;height:112px!important;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;transform:none!important;display:block!important;pointer-events:none!important}
+body.console-game .console-map-wrap #mini{position:absolute!important;inset:0!important;width:112px!important;height:112px!important;max-width:none!important;margin:0!important;border:0!important;border-radius:50%!important;pointer-events:none!important}
+.console-stats{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));width:126px;text-align:right;text-shadow:0 2px 4px #000,0 0 2px #000}
+.console-cash{font:800 27px/1.05 Georgia,serif;color:#f1e5c5;letter-spacing:.5px}
+.console-health{height:6px;margin:7px 0 5px auto;background:#0009;border:1px solid #ffffff40;box-sizing:border-box}
+.console-health i{display:block;height:100%;background:linear-gradient(90deg,#a83d32,#e16b50)}
+.console-heat{min-height:17px;color:#f4c66c;font-size:15px;letter-spacing:3px}
+body.console-game #consolePause{position:absolute;right:max(14px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 72px);width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;background:#100e0b88;border:1px solid #ffffff55;color:#fff;pointer-events:auto;font-size:13px}
+.console-objective{position:absolute;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 132px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 28px);box-sizing:border-box;padding:5px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:700;letter-spacing:.2px;color:#fff4da;background:linear-gradient(90deg,transparent,#100d0bbd 12%,#100d0bbd 88%,transparent);text-shadow:0 1px 3px #000}
+.console-hint{position:absolute;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 166px);transform:translateX(-50%);max-width:90%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 4px #000,0 0 2px #000}
+#consoleHud [hidden],#consoleDialogue[hidden],#consoleMenu[hidden]{display:none!important}
+body.console-game #hud #consoleDialogue{position:absolute;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 194px);transform:translateX(-50%);width:min(560px,calc(100% - 28px));box-sizing:border-box;display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background:linear-gradient(90deg,#100c0be8,#100c0ba8);border-left:2px solid #d4ad65;pointer-events:none}
+.console-dialogue-words{flex:1;min-width:0}
+.console-dialogue small{display:block;color:#cbb58c;font-size:10px;letter-spacing:1.5px;text-transform:uppercase}
+.console-dialogue strong{display:block;color:#f0c77e;font:700 15px Georgia,serif;margin-top:3px}
+.console-dialogue p{margin:4px 0 0;font-size:13px;line-height:1.35;color:#fff}
+body.console-game #consoleDialogue .console-skip{pointer-events:auto;background:transparent;color:#e8dcc4;border:1px solid #ffffff55;padding:5px 9px;font-size:11px}
+
+body.console-game.touch-enabled #touchControls{left:0!important;right:0!important;top:0!important;bottom:0!important;inset:0!important;width:100%!important;height:100%!important}
+body.console-game.touch-enabled .touchMove{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom))}
+body.console-game.touch-enabled.left-handed .touchMove{left:auto;right:max(18px,env(safe-area-inset-right))}
+body.console-game.touch-enabled .touchMove #moveJoystick{background:radial-gradient(circle,#ffffff12 0 45%,#100e0b45 46% 100%);border-color:#ffffff70;box-shadow:none}
+body.console-game #moveJoystick .joystick-label{display:none}
+body.console-game.touch-enabled .touchActions{position:absolute!important;right:max(16px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom))!important;width:154px!important;height:154px;display:block!important;max-width:none!important}
+body.console-game.touch-enabled.left-handed .touchActions{right:auto!important;left:max(16px,env(safe-area-inset-left));}
+body.console-game.touch-enabled #touchControls .touchActions button{display:none!important}
+body.console-game.touch-enabled #touchControls .touchActions button[data-control="KeyE"],
+body.console-game.touch-enabled #touchControls .touchActions button[data-control="fire"],
+body.console-game.touch-enabled #touchControls .touchActions button[data-control="vehicle"],
+body.console-game.touch-enabled #touchControls .touchActions button[data-control="ShiftLeft"]{display:flex!important;align-items:center;justify-content:center;position:absolute;border-radius:50%!important;padding:3px;font-size:10px;background:#15120e80!important;border:1px solid #ffffff80!important;box-shadow:0 2px 8px #0005;backdrop-filter:blur(2px)}
+body.console-game.touch-enabled #touchControls [data-control="KeyE"]{width:68px;height:68px;right:0;bottom:0;background:#6e512b99!important}
+body.console-game.touch-enabled #touchControls [data-control="fire"]{width:62px;height:62px;right:82px;bottom:8px}
+body.console-game.touch-enabled #touchControls [data-control="vehicle"]{width:54px;height:54px;right:5px;bottom:80px}
+body.console-game.touch-enabled #touchControls [data-control="ShiftLeft"]{width:54px;height:54px;right:73px;bottom:80px}
+body.console-game[data-control-mode="inside"] #touchControls .touchActions [data-control="fire"],
+body.console-game[data-control-mode="inside"] #touchControls .touchActions [data-control="vehicle"]{display:none!important}
+body.console-game[data-control-mode="driving"] #touchControls .touchActions [data-control="Space"]{display:flex!important;position:absolute;width:54px;height:54px;right:5px;bottom:80px;border-radius:50%!important;align-items:center;justify-content:center}
+body.console-game.touch-enabled #touchControls #recenterCamera,body.console-game #l29MoreControls{display:none!important}
+body.console-game #consoleMore{display:none}
+body.console-game.touch-enabled #touchControls #consoleMore{display:flex;align-items:center;justify-content:center;position:absolute;right:max(20px,env(safe-area-inset-right));bottom:calc(max(22px,env(safe-area-inset-bottom)) + 143px);width:40px;min-width:40px;min-height:32px;height:32px;padding:0;border-radius:16px!important;background:#15120e77!important;font-size:12px}
+body.console-game.touch-enabled.left-handed #touchControls #consoleMore{right:auto;left:max(20px,env(safe-area-inset-left))}
+body.console-game.touch-enabled.console-actions .touchActions{width:min(310px,85vw)!important;height:auto;display:grid!important;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px;background:#15110eeF;border:1px solid #b99b6244;border-radius:12px;box-sizing:border-box}
+body.console-game.touch-enabled.console-actions #touchControls .touchActions button{display:flex!important;position:relative!important;inset:auto!important;width:100%!important;height:auto;min-height:44px;border-radius:8px!important;align-items:center;justify-content:center;font-size:10px;padding:3px}
+body.console-game.touch-enabled.console-actions #touchControls #consoleMore{bottom:calc(max(22px,env(safe-area-inset-bottom)) + 285px)}
+body.console-game.l29-menu #touchControls,body.console-open #touchControls,body.console-open #hud{visibility:hidden!important}
+
+#consoleMenu{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;box-sizing:border-box;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));background:radial-gradient(ellipse at 15% 0%,#3c2920 0,transparent 48%),linear-gradient(145deg,#171310,#0c1011 65%,#17100e);color:#eee2c8;font-family:"Trebuchet MS",system-ui,sans-serif;text-shadow:0 1px 2px #000}
+#consoleMenu.showing-map{background:transparent}
+#consoleMenu.showing-map::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:transparent}
+#consoleMenu *{box-sizing:border-box}
+.console-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 2px 12px}
+.console-brand h1{font:italic 800 30px/1 Georgia,serif;letter-spacing:2px;margin:0;color:#efd6a4}
+.console-rank{display:block;margin-top:6px;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#c5b69c}
+#consoleMenu button{font-family:inherit;cursor:pointer}
+#consoleMenu .console-resume{background:#d8b779;color:#21180e;border-radius:2px;padding:10px 16px;letter-spacing:1.5px;font-size:12px;min-height:42px}
+.console-tabs{display:flex;gap:2px;border-bottom:1px solid #b99b6255;overflow-x:auto;scrollbar-width:none;flex-shrink:0}
+#consoleMenu .console-tabs button{flex:1 0 auto;background:transparent;color:#b7aa95;border:0;border-bottom:2px solid transparent;border-radius:0;padding:12px 9px;font-size:12px;letter-spacing:.4px;text-transform:uppercase;min-height:44px}
+#consoleMenu .console-tabs button[aria-selected="true"]{color:#ffe6b2;border-bottom-color:#e1bd7b;background:linear-gradient(0deg,#d8b77922,transparent)}
+#consoleMenu.showing-map{background:transparent;padding-left:0;padding-right:0}
+#consoleMenu.showing-map .console-header,#consoleMenu.showing-map .console-tabs,#consoleMenu.showing-map .console-footer,#consoleMenu.showing-map .aerial-legend,#consoleMenu.showing-map .aerial-status{background:#100e0cf2;padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+#consoleMenu.showing-map .console-content{background:transparent;padding-top:0;overflow:hidden}
+.console-content{flex:1;min-height:0;overflow-y:auto;padding-top:12px;overscroll-behavior:contain}
+.console-footer{display:flex;justify-content:space-between;gap:8px;padding-top:8px}
+.console-footer:empty{display:none}
+.console-section{max-width:1000px;margin:0 auto 22px;padding:0 2px}
+.console-section h2{font:700 23px Georgia,serif;color:#e8c991;margin:8px 0;letter-spacing:.3px}
+.console-section>p{font-size:13px;line-height:1.5;color:#c8bba5;margin:6px 0 12px}
+.console-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid #ffffff16}
+.console-row-copy{flex:1;min-width:0}
+.console-row h3{font-size:15px;margin:0 0 4px;color:#f1e7d2;font-weight:600}
+.console-row p{font-size:12px;line-height:1.4;margin:0;color:#b9ad99}
+.console-row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:52%}
+#consoleMenu .console-row button,#consoleMenu .console-links button,#consoleMenu .console-footer button,#consoleMenu .console-inline,#consoleMenu .console-section>button{background:#ffffff0b;color:#efdfbf;border:1px solid #c5a87555;border-radius:2px;padding:9px 11px;font-size:12px;min-height:38px}
+#consoleMenu button:disabled{opacity:.4;background:#ffffff08;color:#a99e8c}
+.console-links{display:flex;flex-wrap:wrap;gap:8px}
+#consoleMenu .console-inline{margin:4px}
+.console-setting{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #ffffff16}
+.console-setting select{background:#211c17;color:#fff;padding:9px;border:1px solid #806b48;max-width:65%}
+.console-section>.console-quote{font-family:Georgia,serif;font-style:italic;color:#e4d3b4}
+
+.aerial-page{height:100%;display:flex;flex-direction:column;min-height:0}
+.aerial-map{position:relative;flex:1;min-height:200px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;border:1px solid #c5a87566;cursor:grab}
+.aerial-map:active{cursor:grabbing}
+.aerial-pins{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#consoleMenu .aerial-pin{position:absolute;left:0;top:0;width:28px;height:28px;margin:-14px 0 0 -14px;padding:0;border:0;background:transparent;pointer-events:auto;will-change:transform}
+.aerial-pin i{display:flex;align-items:center;justify-content:center;width:23px;height:23px;margin:2px;border-radius:50%;font:800 13px sans-serif;font-style:normal;color:#10100e;border:2px solid #fff3d6;box-shadow:0 2px 5px #000c;background:#d5a85e}
+.pin-owned i,.legend-owned{background:#55d6a0!important}
+.pin-sale i,.legend-sale{background:#e5c27c!important}
+.pin-story i,.legend-story{background:#ff785e!important}
+.pin-favor i,.legend-favor{background:#79b9ed!important}
+.pin-waypoint i{background:#f4f0ff!important}
+#consoleMenu .pin-story{width:34px;height:34px;margin:-17px 0 0 -17px;z-index:4}
+.pin-story i{width:30px;height:30px;transform:rotate(0);border-radius:5px;font-size:18px}
+.aerial-pin-name{position:absolute;top:29px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px;font-weight:700;color:#fff;text-shadow:0 1px 3px #000,0 0 3px #000;pointer-events:none}
+.aerial-label{position:absolute;left:0;top:0;white-space:nowrap;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#f4e8ce;text-shadow:0 1px 3px #000,0 0 5px #000,0 0 2px #000;pointer-events:none}
+.aerial-district{font:italic 700 16px Georgia,serif;color:#f0d49e;letter-spacing:1.5px}
+.aerial-you{position:absolute;left:0;top:0;width:0;height:0;z-index:10;pointer-events:none}
+.aerial-you-arrow{position:absolute;width:34px;height:34px;left:-17px;top:-17px;filter:drop-shadow(0 0 4px #00d9ff) drop-shadow(0 2px 2px #000)}
+.aerial-you-arrow svg{width:100%;height:100%;display:block}
+.aerial-you b{position:absolute;top:19px;left:-22px;width:44px;text-align:center;background:#102d38ed;color:#fff;font-size:11px;letter-spacing:1px;padding:2px 0;border:1px solid #6ce5ff;border-radius:2px}
+.aerial-you-pulse{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border:2px solid #6ce5ff;border-radius:50%;background:#6ce5ff22;animation:aerial-pulse 1.5s ease-out infinite}
+@keyframes aerial-pulse{0%{transform:scale(.55);opacity:1}100%{transform:scale(1.65);opacity:0}}
+.aerial-controls{position:absolute;right:8px;bottom:8px;left:8px;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:12}
+.aerial-zoom{display:grid;grid-template-columns:repeat(2,42px);gap:5px}
+#consoleMenu .aerial-controls button{pointer-events:auto;min-height:42px;padding:6px 10px;background:#171310df;color:#f5e6c8;border:1px solid #c5a87588;border-radius:3px;font-size:16px}
+#consoleMenu .aerial-controls .aerial-recenter{font-size:12px;letter-spacing:.3px}
+.aerial-legend{display:flex;flex-wrap:wrap;gap:6px 12px;padding:9px 2px 3px;font-size:11px;color:#d8ccb7}
+.aerial-legend span{display:flex;align-items:center;gap:4px}
+.aerial-legend i{display:inline-block;width:8px;height:8px;border-radius:50%}
+.legend-player{background:#6ce5ff}
+.aerial-status{font-size:11px;color:#b9ad99;min-height:17px;padding:2px}
+
+@media(max-width:480px){
+ #consoleMenu .console-tabs button{padding:10px 6px;font-size:10px;letter-spacing:0}
+ .console-brand h1{font-size:25px}
+ .console-row{align-items:flex-start;flex-direction:column;gap:8px}
+ .console-row-actions{max-width:100%;justify-content:flex-start}
+}
+@media(min-width:700px){
+ body.console-game .console-map-wrap{top:auto;bottom:max(20px,env(safe-area-inset-bottom));width:156px;height:156px}
+ body.console-game .console-map-wrap .minimap-card,body.console-game .console-map-wrap #mini{width:156px!important;height:156px!important}
+ .console-objective{top:auto;bottom:max(24px,env(safe-area-inset-bottom));font-size:14px;max-width:55%}
+}
+@media(max-height:500px) and (orientation:landscape){
+ body.console-game .console-map-wrap{width:94px;height:94px;top:auto;bottom:max(10px,env(safe-area-inset-bottom))}
+ body.console-game .console-map-wrap .minimap-card,body.console-game .console-map-wrap #mini{width:94px!important;height:94px!important}
+ .console-objective{top:max(8px,env(safe-area-inset-top));bottom:auto;max-width:55%}
+ #consoleMenu{padding-top:6px;padding-bottom:6px}
+ .console-header{padding-bottom:4px}.console-brand h1{font-size:20px}.console-rank{margin-top:2px}
+ #consoleMenu .console-tabs button{min-height:32px;padding:5px}
+ .console-content{padding-top:5px}
+ body.console-game #hud #consoleDialogue{bottom:12px;width:48%}
+}
+@media(prefers-reduced-motion:reduce){.aerial-you-pulse{animation:none}}

@@ -24,6 +24,10 @@ export class AudioController {
   private timer: ReturnType<typeof setInterval> | undefined;
   constructor(signal: AbortSignal) { signal.addEventListener('abort', () => this.dispose(), { once: true }); }
   private suspended=false;
+  private voices=0;
+  private lastEngine:number|null|undefined=undefined;
+  private lastTires=NaN;
+  private lastEnvironment=NaN;
   suspend(paused:boolean){
     this.suspended=paused;
     if(!this.ctx)return;
@@ -31,7 +35,7 @@ export class AudioController {
     else void this.ctx.resume().catch(()=>{});
   }
   uiCue(kind:'tap'|'reward'|'chain'){
-    if(!this.ctx||this.suspended)return;
+    if(!this.ctx||this.suspended||this.ctx.state!=='running'||this.voices>=28)return;
     if(kind==='tap'){this.tone(this.buses.sfx,520,600,.045,.035,'sine');return;}
     const notes=kind==='reward'?[392,494,587,784,988]:[587,740,880];
     notes.forEach((f,i)=>{
@@ -86,30 +90,44 @@ export class AudioController {
     this.master.gain.setTargetAtTime(settings.muted ? 0 : .8, this.ctx.currentTime, .05);
     for (const key of ['music', 'ambient', 'sfx'] as const) this.buses[key].gain.setTargetAtTime(Math.max(0, Math.min(1, settings[key])), this.ctx.currentTime, .05);
   }
-  environment(bayou: boolean, rain = false) { if (this.ctx && this.ambience) this.ambience.frequency.setTargetAtTime(rain ? 1800 : bayou ? 1000 : 450, this.ctx.currentTime, 1); }
-  tires(skid:boolean,speed=0){if(this.ctx&&this.tireGain)this.tireGain.gain.setTargetAtTime(skid?Math.min(.12,Math.abs(speed)*.003):0,this.ctx.currentTime,.07);}
+  environment(bayou: boolean, rain = false) {
+   if(!this.ctx||!this.ambience)return;
+   const frequency=rain?1800:bayou?1000:450;
+   if(frequency===this.lastEnvironment)return;this.lastEnvironment=frequency;
+   this.ambience.frequency.setTargetAtTime(frequency,this.ctx.currentTime,1);
+  }
+  tires(skid:boolean,speed=0){
+   if(!this.ctx||!this.tireGain)return;
+   const value=skid?Math.round(Math.min(.12,Math.abs(speed)*.003)*1000)/1000:0;
+   if(value===this.lastTires)return;this.lastTires=value;
+   this.tireGain.gain.setTargetAtTime(value,this.ctx.currentTime,.07);
+  }
   collision(speed:number){if(!this.ctx||this.ctx.currentTime-this.impactAt<.4)return;this.impactAt=this.ctx.currentTime;this.sfx('bump',Math.min(1,Math.abs(speed)/20));this.tone(this.buses.sfx,70,28,.23,.2,'triangle');}
   engine(speed: number | null) {
     if(speed===null)this.tires(false);
     if (!this.ctx) return;
-    this.engineGain.gain.setTargetAtTime(speed === null ? 0 : .04 + Math.min(1, speed) * .1, this.ctx.currentTime, .12);
-    this.engineOsc.frequency.setTargetAtTime(38 + (speed ?? 0) * 110, this.ctx.currentTime, .1);
+    const value=speed===null?null:Math.round(speed*100)/100;
+    if(value===this.lastEngine)return;this.lastEngine=value;
+    this.engineGain.gain.setTargetAtTime(value === null ? 0 : .04 + Math.min(1, value) * .1, this.ctx.currentTime, .12);
+    this.engineOsc.frequency.setTargetAtTime(38 + (value ?? 0) * 110, this.ctx.currentTime, .1);
   }
   siren(on: boolean) { this.sirenWanted = on; }
   private tone(out: AudioNode, from: number, to: number, duration: number, volume: number, shape: OscillatorType) {
     const c = this.ctx!; const t = c.currentTime;
+    if(this.suspended||c.state!=='running'||this.voices>=32)return;
+    this.voices++;
     const oscillator = c.createOscillator(); oscillator.type = shape;
     oscillator.frequency.setValueAtTime(from, t); oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + duration);
     const gain = c.createGain(); gain.gain.setValueAtTime(.0001, t); gain.gain.linearRampToValueAtTime(volume, t + .008); gain.gain.exponentialRampToValueAtTime(.0001, t + duration);
     oscillator.connect(gain).connect(out); oscillator.start(); oscillator.stop(t + duration + .03);
-    oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+    oscillator.onended = () => { oscillator.disconnect(); gain.disconnect();this.voices=Math.max(0,this.voices-1); };
   }
   missionCue(kind:'contact'|'success'|'failure'){
     if(!this.ctx)return;const frequencies=kind==='success'?[523,659,784]:kind==='failure'?[294,220]:[440,554];
     frequencies.forEach((frequency,i)=>{this.tone(this.buses.sfx,frequency,kind==='failure'?frequency*.8:frequency,.12+i*.08,.09,'triangle');});
   }
   sfx(name: SfxName, volume = 1) {
-    if (!this.ctx) return;
+    if (!this.ctx||this.suspended||this.ctx.state!=='running'||this.voices>=32) return;
     const bus = this.buses.sfx;
     const combat = ['pistol', 'smg', 'shotgun', 'enemyShot', 'bump'].includes(name);
     if (combat) {
@@ -117,7 +135,8 @@ export class AudioController {
       const filter = c.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = name === 'shotgun' ? 1800 : 3200;
       const gain = c.createGain(); gain.gain.setValueAtTime(.3 * volume, c.currentTime); gain.gain.exponentialRampToValueAtTime(.0001, c.currentTime + .18);
       source.connect(filter).connect(gain).connect(bus); source.start(0, 0, .2);
-      source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
+      this.voices++;
+      source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect();this.voices=Math.max(0,this.voices-1); };
       this.tone(bus, 140, 40, .13, .2 * volume, 'sine'); return;
     }
     const bad = ['hurt', 'death', 'deny', 'wanted'].includes(name);

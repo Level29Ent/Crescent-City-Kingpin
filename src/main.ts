@@ -1,4 +1,7 @@
 import './ios-compat.ts';
+import {createTouchLook,touchZone,analogResponse,MIN_PITCH,MAX_PITCH} from './touch-look.ts';
+import {clampDelta,createFrameLoop,createSaveCoalescer,installTouchRecovery} from './frame-safety.ts';
+import {movePlayer,resolvePlayer,findVehicleExit,vehicleContact,type VehicleCollider,type StaticWorld} from './vehicle-collision.ts';
 import {ADVENTURE_ROUTE,adventureObjective,adventureInteract,tickAdventure,hitConvoy,hurtAdventurePassenger} from './city-adventures.ts';
 import {refreshPhone,missionHistory,phonePanel} from './city-phone.ts';
 import {squadDecision,flankPoint} from './squad-tactics.ts';
@@ -82,6 +85,12 @@ import { createWeather } from './weather.ts';
 import { mountLevel29Hub } from './level29-hub.ts';
 import './level29-hub.css';
 import './mobile-controls.css';
+import './console-ui.css';
+import { createHoodArt } from './hood-art.ts';
+import { createCityDressing } from './city-dressing.ts';
+import { createConsoleUI, type MapPin } from './console-ui.ts';
+import { FRONTS, STORY_STEPS, CHAPTERS_STORY, isFront, storyState, currentStory, advanceStory, buyFront, storyInteractAt, tickFronts, collectInteriorCash, acceptFavor, completeFavor, beginEmpireStory, type FrontId } from './empire-story.ts';
+import { HOODS } from './hood-layout.ts';
 // Reserve the toolbar's actual wrapped height (including the optional parade button).
 const toolbar = document.getElementById('toolbar')!;
 new ResizeObserver(() => {
@@ -96,6 +105,7 @@ hudDetailsToggle.onclick = () => {
 const store = new SaveStore();
 const loaded = await store.load();
 const C = loaded?.campaign ?? newCampaign();
+if (!loaded) beginEmpireStory(C);
 let replayPreparing=false;
 let practice:null|{choice:ReplayChoice;challenge:'finish'|'quiet'|'speed';elapsed:number;shots:number;finished:boolean}=null;
 const offline = loaded ? offlineProgress(C, Math.max(0, (Date.now() - loaded.savedAt) / 1000)) : null;
@@ -141,7 +151,11 @@ function applyGraphics(){
   renderer.setPixelRatio(graphics.pixelRatio);renderer.shadowMap.enabled=graphics.shadows;bloom.enabled=graphics.bloom;contactShadows.enabled=graphics.contactShadows;edgeAA.enabled=graphics.bloom;resize();
 }
 quality.addEventListener('change',()=>{frameBudget.scale=1;frameBudget.slow=frameBudget.fast=0;try{localStorage.setItem('cck.quality',quality.value);}catch{}applyGraphics();});
+let resizeKey='';
 const resize = () => {
+  const key=[window.innerWidth,window.innerHeight,renderer.getPixelRatio(),graphics.pixelRatio].join(':');
+  if(key===resizeKey&&!contextLost)return;
+  resizeKey=key;
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(window.innerWidth, window.innerHeight);
@@ -159,6 +173,11 @@ const sound = createSound(abort.signal);
 sound.configure(C.audio);
 const scenery = createScenery(scene);
 addNeighborhoodArt(scene);
+const hoodArt = createHoodArt(scene);
+const cityDressing = createCityDressing(scene);
+let consoleUI: ReturnType<typeof createConsoleUI> | null = null;
+let empireTurf: FrontId | null = null;
+let storyOpeningShown = false;
 const lootBag=new THREE.Mesh(new THREE.BoxGeometry(.55,.45,.28),new THREE.MeshStandardMaterial({color:0x443328}));scene.add(lootBag);lootBag.visible=false;
 const impacts = createImpacts(scene);
 const tireSmoke=createImpacts(scene,true);
@@ -470,6 +489,34 @@ function updateHud() {
   $("obj").style.display = obj ? "block" : "none";
   const sp = P.car ? Math.round(Math.abs(P.car.speed) * 3.6) : 0;
   $("speed").textContent = P.car ? `${sp} km/h · CONDITION ${Math.round(P.car.condition)}%` : "";
+  if (consoleUI) {
+    let consoleObj = '';
+    const st = C.empireStory;
+    if (empireTurf) {
+      const left = foes.filter(f => !f.dead && f.blockId === 'empire:' + empireTurf).length;
+      consoleObj = `Clear rivals at ${FRONTS[empireTurf].name} · ${left} left`;
+    } else if (st?.favor) {
+      const destDef = INTERIORS.find(i => i.id === st.favor!.destination);
+      const dp = destDef ? approach(destDef) : null;
+      const dist = dp && !inside ? ` · ${Math.round(dist2(P.x, P.z, dp.x, dp.z))}m` : '';
+      consoleObj = `${st.favor.title}: ${FRONTS[st.favor.destination].name}${dist}`;
+      if (!target && dp && !inside) target = { x: dp.x, z: dp.z, name: FRONTS[st.favor.destination].name };
+    } else if (st && !st.freeRoam) {
+      const step = currentStory(C);
+      if (step) {
+        const destDef = INTERIORS.find(i => i.id === step.location);
+        const dp = destDef ? approach(destDef) : null;
+        const dist = dp && !inside ? ` · ${Math.round(dist2(P.x, P.z, dp.x, dp.z))}m` : '';
+        consoleObj = `${step.objective}${dist}`;
+        if (!target && dp && !inside) target = { x: dp.x, z: dp.z, name: FRONTS[step.location].name };
+      }
+    }
+    if (!consoleObj) consoleObj = obj || (target ? `${target.name} · ${Math.round(dist2(P.x, P.z, target.x, target.z))}m` : '');
+    const promptEl = $('prompt');
+    const hintText = promptEl.style.display !== 'none' && promptEl.textContent ? promptEl.textContent.trim() : '';
+    const inCombat = !inside && (C.heat >= 25 || !!empireTurf || !!battle || foes.some(f => !f.dead && f.aggro && dist2(P.x, P.z, f.x, f.z) < 28));
+    consoleUI.updateHud(consoleObj, hintText, inCombat);
+  }
 }
 
 
@@ -524,10 +571,10 @@ addEventListener("keydown", (e) => {
   if (balcony) {if(action === "Escape") $("paradeView").click(); return;}
   if (action === 'Escape' && inside && !managing) { pauseRun(); return; }
   if(!$('pauseMenu').hidden)return;
-  if (action === "KeyM") { e.preventDefault(); if (!e.repeat) { if (empire.isOpen()) empire.close(); else empire.open(); } return; }
+  if (action === "KeyM") { e.preventDefault(); if (!e.repeat) { if (empire.isOpen()) empire.close(); else if (consoleUI?.isOpen()) consoleUI.close(); else consoleUI?.open('Map'); } return; }
   if (managing) return;
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(action)) e.preventDefault();
-  if (action === "Escape" && playing && !shopOpen) {pauseRun();return;}
+  if (action === "Escape" && playing && !shopOpen) { if (consoleUI) consoleUI.open('Map'); else pauseRun(); return; }
   if (e.repeat && ['KeyE','KeyR','KeyM'].includes(action)) return;
   keys.add(action);
   if (!playing || shopOpen || managing) return;
@@ -589,6 +636,11 @@ function startPlaying(){
   // A queued pointer-lock loss from closing a menu must not immediately pause the accepted mission.
   locked=false;missionUnlockUntil=performance.now()+600;
   try{lock();}catch{} sound.start();
+  if (!storyOpeningShown && C.empireStory && C.empireStory.step === 0 && !inside) {
+    storyOpeningShown = true;
+    const step = STORY_STEPS[0]!;
+    consoleUI?.say('Chapter 1 · ' + CHAPTERS_STORY[0], step.speaker, step.line);
+  }
 }
 function finishIntro(){
   introActive=false;$('cinematic').hidden=true;$('hud').style.display='';
@@ -815,10 +867,13 @@ function interact() {
 
 function exitCar(notify=true){if(!P.car)return;
     const c = P.car;
-    const exit=vehicleExit(c,(x,z)=>walkable(x,z)&&!pushOut(x,z,.5).hit);
+    const cars=collectVehicleColliders(c.x,c.z,24);
+    const size=c.rig.root.userData.collider as {halfWidth:number;halfLength:number}|undefined;
+    const own={x:c.x,z:c.z,h:c.h,halfWidth:size?.halfWidth??1.225,halfLength:size?.halfLength??2.45};
+    const exit=findVehicleExit(own,cars,footWorld,.5);
     if(!exit){if(notify)feed('Both doors are blocked. Move the car to a clear space before getting out.');return;}
     c.rig.openDoor('driver');P.x=exit.x;P.z=exit.z;
-    P.car = null;
+    P.car = null;walkVelocity.set(0,0);player.root.scale.setScalar(1);player.root.position.set(P.x,0,P.z);
     c.speed = 0;c.gripHeading=c.h;
     sfx("door");
 }
@@ -1013,6 +1068,57 @@ function slide(o: { x: number; z: number }, dx: number, dz: number, r: number): 
   o.x = nx + p.x;
   o.z = nz + p.z;
   return p.hit;
+}
+
+const colliderPool:VehicleCollider[]=[],nearbyColliders:VehicleCollider[]=[];
+const velocityAdapter={x:0,z:0};
+const footWorld:StaticWorld={
+ walkable,pushOut,
+ blocked(x,z,r){
+  return coverStations.some(p=>Math.abs(x-p.x)<1.5+r&&Math.abs(z-p.z)<.5+r)
+   ||!!(micro?.kind===0&&micro.t>0&&dist2(x,z,micro.x,micro.z)<r+1.5);
+ }
+};
+function collectVehicleColliders(x:number,z:number,range=18):VehicleCollider[]{
+ nearbyColliders.length=0;
+ const add=(rig:Car,cx:number,cz:number,h:number)=>{
+  const dx=cx-x,dz=cz-z;if(dx*dx+dz*dz>range*range)return;
+  const size=rig.root.userData.collider as {halfWidth:number;halfLength:number}|undefined;
+  let c=colliderPool[nearbyColliders.length];
+  if(!c){c={x:0,z:0,h:0,halfWidth:1,halfLength:2};colliderPool.push(c);}
+  c.x=cx;c.z=cz;c.h=h;c.halfWidth=size?.halfWidth??1.225;c.halfLength=size?.halfLength??2.45;c.active=true;
+  nearbyColliders.push(c);
+ };
+ for(const v of vehicles){
+  if(v.garage!==undefined&&vehicleRecord(C,v.garage).impounded)continue;
+  add(v.rig,v.x,v.z,v.h);
+ }
+ for(const c of streetLife.colliders())if(c.rig.root.visible)add(c.rig,c.x,c.z,c.heading);
+ for(const rig of racingCars)if(rig.root.visible&&rig.root.parent)add(rig,rig.root.position.x,rig.root.position.z,rig.root.rotation.y);
+ if(adventureCar?.root.visible&&adventureCar.root.parent)add(adventureCar,adventureCar.root.position.x,adventureCar.root.position.z,adventureCar.root.rotation.y);
+ return nearbyColliders;
+}
+const escapeFootWorld:StaticWorld={walkable,pushOut};
+function walkPlayer(dx:number,dz:number,r=.5):boolean{
+ const cars=collectVehicleColliders(P.x,P.z,18+Math.min(12,Math.hypot(dx,dz)));
+ velocityAdapter.x=walkVelocity.x;velocityAdapter.z=walkVelocity.y;
+ // A player already inside legacy cover must still be able to walk out of it.
+ const world=footWorld.blocked?.(P.x,P.z,r)?escapeFootWorld:footWorld;
+ const hit=movePlayer(P,dx,dz,r,cars,world,velocityAdapter);
+ walkVelocity.set(velocityAdapter.x,velocityAdapter.z);
+ return hit;
+}
+const finalContact={nx:0,nz:0,depth:0};
+function settlePlayerAgainstVehicles(){
+ if(inside||P.car||P.deadT>0)return;
+ const cars=collectVehicleColliders(P.x,P.z);
+ let overlap=false;
+ for(const c of cars)if(vehicleContact(P.x,P.z,.4999,c,finalContact)){overlap=true;break;}
+ if(!overlap)return;
+ velocityAdapter.x=walkVelocity.x;velocityAdapter.z=walkVelocity.y;
+ resolvePlayer(P,.5,cars,footWorld.blocked?.(P.x,P.z,.5)?escapeFootWorld:footWorld,velocityAdapter);
+ walkVelocity.set(velocityAdapter.x,velocityAdapter.z);
+ player.root.position.x=P.x;player.root.position.z=P.z;
 }
 
 function hasLOS(ax: number, az: number, bx: number, bz: number): boolean {
@@ -1243,10 +1349,13 @@ function updateWalking(dt: number) {
     const m = Math.hypot(dx, dz);
     dx /= m;
     dz /= m;
-    moving = (aimHeld?2.5:crouched?2.6:run ? 8.2*(C.legacy.trait==='enforcer'?.85:1) : 5)*Math.min(1,Math.hypot(f,s));
-    walkVelocity.x+=(dx*moving-walkVelocity.x)*(1-Math.exp(-20*dt));
-    walkVelocity.y+=(dz*moving-walkVelocity.y)*(1-Math.exp(-20*dt));
-    slide(P, walkVelocity.x * dt, walkVelocity.y * dt, 0.5);
+    const analog=Math.hypot(joystick.value.x,joystick.value.y)>0;
+    const amount=Math.min(1,Math.hypot(f,s));
+    moving = (aimHeld?2.5:crouched?2.6:run ? 8.2*(C.legacy.trait==='enforcer'?.85:1) : 5)*(analog?analogResponse(amount):amount);
+    const acceleration=1-Math.exp(-(analog?14:20)*dt);
+    walkVelocity.x+=(dx*moving-walkVelocity.x)*acceleration;
+    walkVelocity.y+=(dz*moving-walkVelocity.y)*acceleration;
+    walkPlayer(walkVelocity.x * dt, walkVelocity.y * dt, 0.5);
     if (!shooting) {
       const target = Math.atan2(dx, dz);
       let diff = target - P.heading;
@@ -1254,9 +1363,9 @@ function updateWalking(dt: number) {
       P.heading += diff * Math.min(1, dt * 14);
     }
   }
-  if(f===0 && s===0) { walkVelocity.multiplyScalar(Math.exp(-18*dt)); slide(P,walkVelocity.x*dt,walkVelocity.y*dt,.5); }
+  if(f===0 && s===0) { walkVelocity.multiplyScalar(Math.exp(-18*dt)); walkPlayer(walkVelocity.x*dt,walkVelocity.y*dt,.5); }
   if (shooting) P.heading = yaw;
-  const dodge=tickActionMotion(actionMotion,dt);if(dodge.x||dodge.z)slide(P,dodge.x,dodge.z,.5);
+  const dodge=tickActionMotion(actionMotion,dt);if(dodge.x||dodge.z)walkPlayer(dodge.x,dodge.z,.5);
   player.root.position.set(P.x, actionMotion.height, P.z);
   player.root.rotation.y = P.heading;
   if(actionMotion.dodge>0){player.root.rotation.z=Math.sin(actionMotion.dodge/.36*Math.PI)*.65*shoulder;player.root.scale.y=.65;}else player.root.rotation.z=0;
@@ -1418,7 +1527,7 @@ function updateCamera(dt: number) {
     camera.fov=72;camera.updateProjectionMatrix();player.setVisible(false);return;
   }
   cockpitHeading=null;
-  if (P.car && Math.abs(P.car.speed) > 3 && !mouseDown) {
+  if (P.car && Math.abs(P.car.speed) > 3 && !mouseDown && !touchLook.active) {
     let diff = P.car.h - yaw;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     yaw += diff * Math.min(1, dt * 1.8) * (P.car.speed > 0 ? 1 : 0);
@@ -1520,9 +1629,12 @@ function snapshotPlayer() {
     captured: [...P.captured], bossOut: [...P.bossOut], streak: P.streak, jobActive: !!P.job,
     target, battle, foes: foes.filter(f => !f.dead).map(f => ({ kind: f.kind, x: f.x, z: f.z, hp: f.hp, district: f.district, aggro: f.aggro, mugged: f.mugged, blockId: f.blockId })) };
 }
-function saveGame(manual = false) {
+const autosave=createSaveCoalescer(()=>saveGame(false,true));
+function saveGame(manual = false,flush=false) {
   if(resetting)return;
   if(!canPersistReplay(!!practice)){if(manual)feed('Practice is not saved. Exit replay to return to your saved campaign.');return;}
+  if(!manual&&!flush&&playing&&!document.hidden){autosave.request();return;}
+  autosave.cancel();
   invalidateCompletedCheckpoint(C,missionCompletionKey??undefined);
   const result = store.save(C, snapshotPlayer());
   if (manual) void result.mirrored.then(mirrored => {const message=result.local && mirrored ? 'Game saved to localStorage and IndexedDB.' : result.local || mirrored ? 'Game saved to one storage copy; backup unavailable.' : 'Save failed: browser storage is unavailable.';feed(message);$('saveNotice').textContent=message;});
@@ -1635,18 +1747,18 @@ const empire = createEmpireUI({
   save: () => saveGame(true),
   async reset() {
     if(practice){feed('Reset is disabled during replay.');return;}
-    resetting = true;
+    resetting = true;autosave.cancel();
     try { await store.reset(); location.reload(); } catch { resetting = false; feed('Unable to reset: browser storage is blocked.'); }
   },
   audio() { sound.start(); sound.configure(C.audio); $('mute').textContent = C.audio.muted ? 'UNMUTE' : 'MUTE'; },
 });
 let hiddenSince: number | null = null;
-setInterval(() => { if (!document.hidden) saveGame(); }, 30000);
-addEventListener('pagehide', () => { if (hiddenSince === null) saveGame(); });
-addEventListener('beforeunload', () => { if (hiddenSince === null) saveGame(); });
+setInterval(() => { if (!document.hidden) saveGame(false,true); }, 30000);
+addEventListener('pagehide', () => { if (hiddenSince === null) saveGame(false,true); });
+addEventListener('beforeunload', () => { if (hiddenSince === null) saveGame(false,true); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    saveGame(); hiddenSince = Date.now(); keys.clear(); joystick.reset(); lookDragging=false;mouseDown = aimHeld = false;
+    saveGame(false,true); hiddenSince = Date.now(); keys.clear(); joystick.reset(); lookDragging=false;mouseDown = aimHeld = false;
     if (playing && !managing && !shopOpen) {
       pausedForHidden = true; playing = false; $('go').textContent = 'RESUME'; $('start').style.display = 'flex';
     }
@@ -1673,7 +1785,9 @@ for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-c
   const clear=()=>{owner=null;element.classList.remove('l29-pressed');if(code==='fire')mouseDown=false;else if(code==='aim')aimHeld=false;else keys.delete(code);};
   clearTouchActions.push(clear);
   element.addEventListener('pointerdown', e => {
-    e.preventDefault(); if (!playing || managing || shopOpen || owner!==null) return;
+    e.preventDefault(); if (!playing || managing || shopOpen) return;
+    if(e.pointerType==='touch'&&e.isPrimary)releaseAllTouch();
+    if(owner!==null)return;
     try{element.setPointerCapture(e.pointerId);}catch{/* Window listeners still release this control. */}
     owner=e.pointerId;element.classList.add('l29-pressed');haptic(8);
     if (code === 'fire') mouseDown = true;
@@ -1695,29 +1809,45 @@ for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-c
   element.addEventListener('lostpointercapture', release);
   addEventListener('pointerup',release);addEventListener('pointercancel',release);
 }
-let touchLook: { id: number; x: number; y: number } | null = null;
-renderer.domElement.addEventListener('pointerdown', e => {
-  if (e.pointerType !== 'touch' || !playing || managing || shopOpen || introActive || balcony) return;
+
+const touchLook=createTouchLook();
+function beginGameTouch(e:PointerEvent){
+  if (e.pointerType !== 'touch' || !playing || managing || shopOpen || introActive || balcony || hub?.isOpen()) return;
   e.preventDefault();
+  // The first finger of a new touch sequence means every earlier touch has ended.
+  if(e.isPrimary)releaseAllTouch();
   const leftHanded=document.body.classList.contains('left-handed');
-  const movementSide=leftHanded?e.clientX>innerWidth*.68:e.clientX<innerWidth*.32;
-  if(touchMode.checked&&movementSide&&e.clientY>innerHeight*.55){
+  if(touchMode.checked&&touchZone(e.clientX,innerWidth,leftHanded)==='move'){
     joystick.begin(e,true);return;
   }
-  if(touchLook&&e.isPrimary)touchLook=null;
-  if(touchLook)return;
-  touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  try{renderer.domElement.setPointerCapture(e.pointerId);}catch{/* Window listeners continue tracking the drag. */}
+  if(touchLook.begin(e.pointerId,e.clientX,e.clientY,joystick.pointerId)){
+   try{renderer.domElement.setPointerCapture(e.pointerId);}catch{/* Window listeners continue tracking the drag. */}
+  }
+}
+renderer.domElement.addEventListener('pointerdown',beginGameTouch);
+// Passive HUD surfaces also accept camera and movement drags; interactive controls never do.
+$('hud').addEventListener('pointerdown',e=>{
+ const target=e.target as HTMLElement|null;
+ if(target?.closest('button,a,input,select,textarea,label,[data-control]'))return;
+ beginGameTouch(e);
 });
 addEventListener('pointermove', e => {
-  if (!touchLook || e.pointerId !== touchLook.id) return;
-  if(!playing||managing||shopOpen){touchLook=null;return;}
-  yaw -= (e.clientX - touchLook.x) * .005*C.lifestyle.lookSensitivity; pitch = Math.max(-.7, Math.min(.45, pitch - (e.clientY - touchLook.y) * .005*C.lifestyle.lookSensitivity*(C.lifestyle.invertLook?-1:1)));
-  touchLook.x = e.clientX; touchLook.y = e.clientY;
-});
-for(const event of ['pointerup','pointercancel'] as const)
-  addEventListener(event,e=>{if(touchLook?.id===e.pointerId)touchLook=null;});
-renderer.domElement.addEventListener('lostpointercapture',e=>{if(touchLook?.id===e.pointerId)touchLook=null;});
+  if (touchLook.lookTouchId===null || e.pointerId !== touchLook.lookTouchId || e.pointerId===joystick.pointerId) return;
+  if(!playing||managing||shopOpen){touchLook.cancel();return;}
+  if(e.cancelable)e.preventDefault();
+  touchLook.move(e.pointerId,e.clientX,e.clientY,C.lifestyle.lookSensitivity,C.lifestyle.invertLook,aimHeld);
+},{passive:false});
+addEventListener('pointerup',e=>{touchLook.end(e.pointerId);});
+addEventListener('pointercancel',e=>{if(touchLook.lookTouchId===e.pointerId)touchLook.cancel();});
+renderer.domElement.addEventListener('lostpointercapture',e=>{touchLook.end(e.pointerId);});
+function applyTouchLook(dt:number){
+ if(!playing||managing||shopOpen||introActive||hub?.isOpen()){touchLook.cancel();return;}
+ const delta=touchLook.consume(dt);
+ if(delta.yaw||delta.pitch){
+  yaw+=delta.yaw;yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
+  pitch=Math.max(MIN_PITCH,Math.min(MAX_PITCH,pitch+delta.pitch));
+ }
+}
 // Prevent iOS page zoom and scrolling gestures during play without blocking menu scrolling.
 for(const type of ['gesturestart','gesturechange','gestureend'])document.addEventListener(type,e=>e.preventDefault(),{passive:false});
 for(const type of ['touchstart','touchmove'] as const)renderer.domElement.addEventListener(type,e=>{
@@ -1727,13 +1857,14 @@ let cameraReset=false;
 const recenterCamera=document.getElementById('recenterCamera')!;
 recenterCamera.addEventListener('click',()=>{
  if(!playing||managing||shopOpen||inside)return;
- yaw=P.car?P.car.h:P.heading;pitch=0;cameraReset=true;
+ touchLook.cancel();yaw=P.car?P.car.h:P.heading;pitch=0;cameraReset=true;
 });
 function releaseAllTouch(){
-  clearTouchActions.forEach(clear=>clear());touchLook=null;keys.clear();joystick.reset();
-  lookDragging=false;mouseDown=aimHeld=false;actionHeld=false;raidInteractHeld=false;
+  clearTouchActions.forEach(clear=>clear());touchLook.cancel();keys.clear();joystick.reset();
+  lookDragging=false;mouseDown=aimHeld=false;actionHeld=false;raidInteractHeld=false;holdObjectivePointer=null;
 }
 addEventListener('blur',releaseAllTouch);
+installTouchRecovery(window,document,()=>{releaseAllTouch();walkVelocity.set(0,0);});
 addEventListener('orientationchange',()=>{releaseAllTouch();if(playing&&!managing&&!shopOpen)pauseRun();});
 
 function showWelcome(earnings: { seconds: number; income: number; heat: number }) {
@@ -1802,6 +1933,34 @@ function interiorInteract(){
  if(atSupply(inside.x,inside.z)){feed(inspectSupplies(C,inside.def.id,inside.x,inside.z)??'Supplies already searched. Explore another building.');saveGame();return;}
  if(inside.backroom){feed('Private stockroom. Safe marker at rear; use QUIET SAFE, or RETURN TO SHOP at the aisle marker.');return;}
  if(inside.z<-3.6&&Math.abs(inside.x)<3){
+  if (isFront(inside.def.id)) {
+   const fid = inside.def.id;
+   const favMsg = completeFavor(C, fid);
+   if (favMsg) { target = null; selectedLocation = null; feed(favMsg); consoleUI?.say('Street Job', FRONTS[fid].name, favMsg); saveGame(); updateHud(); return; }
+   const activeStep = currentStory(C);
+   if (activeStep && activeStep.location === fid) {
+    const res = storyInteractAt(C, fid);
+    if (res.fight) { startEmpireTurf(res.fight); return; }
+    if (res.ok) {
+     target = null; selectedLocation = null;
+     feed(res.message);
+     const next = currentStory(C);
+     if (next) consoleUI?.say('Chapter ' + (next.chapter + 1) + ' · ' + next.title, next.speaker, next.line);
+     else consoleUI?.say('Crescent City Kingpin', 'New Orleans', res.message);
+     saveGame(); updateHud(); return;
+    }
+    feed(res.message); consoleUI?.say('Chapter ' + (activeStep.chapter + 1), activeStep.speaker, res.message); return;
+   }
+   const found = collectInteriorCash(C, fid);
+   if (found > 0) { feed('Collected $' + found + ' dirty cash from the back counter.'); saveGame(); updateHud(); return; }
+   const st = storyState(C);
+   if (!st.owned.includes(fid)) {
+    const bought = buyFront(C, fid);
+    if (bought.ok) { feed(bought.message); consoleUI?.say('Empire', FRONTS[fid].name, bought.message); saveGame(); updateHud(); return; }
+   }
+   consoleUI?.open('Empire / Businesses');
+   return;
+  }
   if(inside.arrival?.id.startsWith('heist:')){handleRecon(inside.arrival.id.slice(6));return;}
   const work=workObjective(C);
   if(work&&destinationInterior(work)?.id===inside.def.id){const result=workInteract(C,P.x,P.z);if(result){if(!C.lifestyle.work){target=null;selectedLocation=null;}feed(result);saveGame();watchMission();return;}}
@@ -2114,9 +2273,98 @@ function updateMicroEvents(dt:number){
  if(C.legacy.lastHeat>=30&&C.heat<30){C.legacy.copsOutrun++;saveGame();}C.legacy.lastHeat=C.heat;
  effectClock-=dt;if(effectClock<=0){effectClock=.12;if(boosting&&P.car){tireSmoke.burst(P.x-Math.sin(P.car.h)*2,.2,P.z-Math.cos(P.car.h)*2);sound.nitro();}}
 }
-function pauseRun(){releaseAllTouch();playing=false;keys.clear();joystick.reset();mouseDown=aimHeld=false;$('pauseMenu').hidden=false;locked=false;document.exitPointerLock?.();}
+function pauseRun(){if(autosave.pending)saveGame(false,true);releaseAllTouch();playing=false;keys.clear();joystick.reset();mouseDown=aimHeld=false;$('pauseMenu').hidden=false;locked=false;document.exitPointerLock?.();}
 $('endLegacy').onclick=()=>{$('end').style.display='none';empire.open('Progress');};
-$('pauseButton').onclick=pauseRun;$('resumeRun').onclick=startPlaying;$('pauseSave').onclick=()=>saveGame(true);
+function startEmpireTurf(id: FrontId) {
+  const step = currentStory(C);
+  if (inside) leaveInterior();
+  const def = INTERIORS.find(i => i.id === id)!;
+  const p = approach(def);
+  const blockKey = 'empire:' + id;
+  if (!foes.some(f => !f.dead && f.blockId === blockKey)) {
+    const isFinal = id === 'hood-warehouse';
+    const count = isFinal ? 5 : 4;
+    for (let i = 0; i < count; i++) {
+      const [fx, fz] = freeSpot(p.x + (i - 2) * 4.5, p.z + (i % 2 === 0 ? 7 : -7), 6);
+      const f = spawnFoe(isFinal && i === 0 ? 'boss' : 'gangster', fx, fz, 0);
+      f.blockId = blockKey;
+      f.hp = isFinal && i === 0 ? 180 : 65;
+      f.aggro = true;
+    }
+  }
+  empireTurf = id;
+  target = { x: p.x, z: p.z, name: FRONTS[id].name };
+  if (step) consoleUI?.say('Chapter ' + (step.chapter + 1) + ' · ' + step.title, step.speaker, step.line);
+  feed('Clear the rival crew outside ' + FRONTS[id].name + '!');
+}
+consoleUI = createConsoleUI({
+  campaign: C,
+  scene,
+  renderer,
+  player: () => ({ x: P.x, z: P.z, heading: P.heading, hp: P.hp, armor: P.armor, weapon: P.weapon, owned: P.owned }),
+  canOpen: () => !replayPreparing && !introActive && !hub?.isOpen() && $('start').style.display === 'none' && !P.won,
+  paused() {
+    if (autosave.pending) saveGame(false, true);
+    releaseAllTouch(); playing = false; keys.clear(); joystick.reset(); mouseDown = aimHeld = false;
+    locked = false; document.exitPointerLock?.();
+  },
+  resumed: startPlaying,
+  changed: () => { saveGame(); updateHud(); },
+  pins(): MapPin[] {
+    const out: MapPin[] = [];
+    const st = C.empireStory;
+    const step = st && !st.freeRoam ? currentStory(C) : null;
+    for (const id of Object.keys(FRONTS) as FrontId[]) {
+      const def = INTERIORS.find(i => i.id === id); if (!def) continue;
+      const p = approach(def);
+      const owned = !!st?.owned.includes(id);
+      const isStep = step?.location === id;
+      const isFav = st?.favor?.destination === id;
+      out.push({
+        id: 'front:' + id,
+        name: FRONTS[id].name,
+        x: p.x,
+        z: p.z,
+        kind: isStep ? 'story' : isFav ? 'favor' : owned ? 'owned' : 'sale',
+        label: isStep ? step!.title : isFav ? st!.favor!.title : FRONTS[id].name,
+      });
+    }
+    if (target) out.push({ id: 'waypoint:active', name: target.name, x: target.x, z: target.z, kind: 'waypoint', label: target.name });
+    return out;
+  },
+  waypoint(x, z, name) {
+    if (inside) leaveInterior();
+    const p = approach({ x, z });
+    target = { ...p, name };
+    selectedLocation = namedDestination({ x, z }, name);
+    updateHud();
+  },
+  clearWaypoint() { target = null; selectedLocation = null; updateHud(); },
+  legacy(tab) { empire.open(tab as any); },
+  save: () => saveGame(true),
+  legacyPause: pauseRun,
+  favor(id) {
+    const msg = acceptFavor(C, id);
+    const dest = C.empireStory?.favor?.destination;
+    if (dest) {
+      const def = INTERIORS.find(i => i.id === dest);
+      if (def) { const p = approach(def); target = { x: p.x, z: p.z, name: FRONTS[dest].name }; }
+    }
+    feed(msg);
+    consoleUI?.say('Street Job', FRONTS[id].name, msg);
+    saveGame(); updateHud();
+  },
+  heal: healWithMedkit,
+  equip(index) { if (P.owned[index]) { P.weapon = index; updateHud(); } },
+  beforeMap(x, z) {
+    hoodArt.update(x, z, 420);
+    cityDressing.update(0, x, z, 240);
+    scenery.update(C.clock, x, z, graphics.waterInterval);
+  },
+  audio() { sound.start(); sound.configure(C.audio); $('mute').textContent = C.audio.muted ? 'UNMUTE' : 'MUTE'; },
+});
+$('pauseButton').onclick = () => consoleUI?.open('Map');
+$('resumeRun').onclick=startPlaying;$('pauseSave').onclick=()=>saveGame(true);
 $('exportSave').onclick=()=>{if(practice){$('saveNotice').textContent='Export is disabled during replay. Return to your saved campaign first.';return;}saveGame();const code=encodeSave(C,snapshotPlayer());$<HTMLTextAreaElement>('importCode').value=code;$('saveNotice').textContent='Copy this code to your other device. Keep it private: it contains your alias and progress.';};
 $('importSave').onclick=()=>{if(practice){$('saveNotice').textContent='Import is disabled during replay.';return;}const save=decodeSave($<HTMLTextAreaElement>('importCode').value.trim());if(!save){$('saveNotice').textContent='Invalid or unsupported save code. Current progress unchanged.';return;}if(!confirm('Replace this device’s current run with this save?'))return;resetting=true;const result=store.save(save.campaign,save.player);void result.mirrored.then(ok=>{if(ok||result.local)location.reload();else{resetting=false;$('saveNotice').textContent='Import failed: storage unavailable.';}});};
 
@@ -2170,8 +2418,9 @@ let previousFrameTime=performance.now();
 const clock={getDelta(){const now=performance.now();const delta=Math.max(0,(now-previousFrameTime)/1000);previousFrameTime=now;return delta;}};
 let hudT = 0;
 let miniT = 0;
+let contextLost=false;
 function frame() {
-  requestAnimationFrame(frame);
+  if(contextLost){clock.getDelta();return;}
   if(!playing||document.hidden){actionHeld=false;}
   if(weaponWheelOpen||phoneOpen){document.body.classList.add("l29-menu");clock.getDelta();return;}
   const menuObscuresControls = weaponWheelOpen || !$('replayResult').hidden || !$('storyEpilogue').hidden || !$('pauseMenu').hidden || introActive || managing || shopOpen || $("start").style.display !== "none";
@@ -2179,7 +2428,7 @@ function frame() {
   $("touchControls").classList.toggle("menu-obscured", menuObscuresControls);
   const frameDelta=clock.getDelta();
   if(quality.value==='auto'&&sampleFrame(frameBudget,frameDelta,playing&&!managing&&!shopOpen&&!inside&&!document.hidden))applyGraphics();
-  const dt = Math.min(0.05, frameDelta);
+  const dt = clampDelta(frameDelta);
   if(introActive&&!document.hidden){
     introElapsed+=dt;
     const shot=INTRO_SHOTS[introShot(introElapsed)]!;
@@ -2216,6 +2465,7 @@ function frame() {
     for (const v of vehicles) if (v !== P.car) { v.rig.detail(dist2(P.x,P.z,v.x,v.z)<35);v.rig.root.visible=v.garage===undefined||!vehicleRecord(C,v.garage).impounded;v.rig.root.position.set(v.x, 0, v.z); v.rig.root.rotation.y = v.h; v.rig.motion(0, 0, false, time);v.rig.damage(v.condition); }
     updateFoes(dt);
     updateEconomy(dt);
+    settlePlayerAgainstVehicles();
     empireLife.update(dt,time,C,P.x,P.z,graphics.actorRange);
     watchMission();updateReplay(dt);
     impacts.update(dt);tireSmoke.update(dt);
@@ -2238,13 +2488,33 @@ function frame() {
   if(time>bossWarningUntil)$('bossWarning').hidden=true;
   if(neighborhoodUntil&&time>neighborhoodUntil)$('neighborhoodIntro').hidden=true;
   hub?.update(dt);
-  const menuOpen=hub?.isOpen()||weaponWheelOpen||phoneOpen||!$('replayResult').hidden||!$('storyEpilogue').hidden||!$('pauseMenu').hidden||introActive||managing||shopOpen||$('start').style.display!=='none';
+  if (playing && !managing && !shopOpen && !consoleUI?.isOpen()) {
+    tickFronts(C, dt);
+    if (empireTurf && !foes.some(f => !f.dead && f.blockId === 'empire:' + empireTurf)) {
+      const finishedTurf = empireTurf;
+      empireTurf = null;
+      const done = advanceStory(C);
+      if (done) {
+        feed(done.completion);
+        const next = currentStory(C);
+        if (next) consoleUI?.say('Chapter ' + (next.chapter + 1) + ' · ' + next.title, next.speaker, next.line);
+        else consoleUI?.say('Crescent City Kingpin', FRONTS[finishedTurf].name, done.completion);
+        saveGame(); updateHud();
+      }
+    }
+  }
+  consoleUI?.tickDialogue(dt);
+  const menuOpen=consoleUI?.isOpen()||hub?.isOpen()||weaponWheelOpen||phoneOpen||!$('replayResult').hidden||!$('storyEpilogue').hidden||!$('pauseMenu').hidden||introActive||managing||shopOpen||$('start').style.display!=='none';
   document.body.classList.toggle('l29-menu',!!menuOpen);
+  applyTouchLook(dt);
   updateCamera(dt);
   if(shake>0&&!hub?.reduced()&&C.accessibility.shake>0&&!matchMedia('(prefers-reduced-motion: reduce)').matches){shake=Math.max(0,shake-dt*2);camera.position.x+=(Math.random()-.5)*shake*.2*C.accessibility.shake;camera.position.y+=(Math.random()-.5)*shake*.1*C.accessibility.shake;}
   lootBag.visible=!inside&&!P.car&&!!C.pursuits.active?.raid?.bag;lootBag.position.set(P.x+Math.cos(P.heading)*.45,.7,P.z-Math.sin(P.heading)*.45);lootBag.rotation.y=P.heading;
+  if (consoleUI?.mapOpen()) { consoleUI.renderMap(dt); return; }
   if(inside){renderPass.scene=inside.room.scene;contactShadows.scene=inside.room.scene;if(graphics.bloom)composer.render();else renderer.render(inside.room.scene,camera);return;}
   renderPass.scene=scene;contactShadows.scene=scene;
+  hoodArt.update(P.x, P.z, 190);
+  cityDressing.update(playing&&!managing&&!shopOpen&&!consoleUI?.isOpen()?dt:0, P.x, P.z, 130);
   scenery.setWetness(conditions(C.clock).weather==='Rainstorm'?1:0);
   scenery.update(C.clock, P.x, P.z,graphics.waterInterval);
   const weatherState=weather.update(C.clock,playing&&!managing&&!shopOpen?dt:0,P.x,P.z,graphics.weatherParticles);
@@ -2295,19 +2565,19 @@ document.addEventListener('click',e=>{
 
 // WebGL context loss: save and pause; Three.js restores its resources when the context returns.
 renderer.domElement.addEventListener('webglcontextlost',e=>{
- e.preventDefault();saveGame();releaseAllTouch();
+ e.preventDefault();contextLost=true;saveGame(false,true);releaseAllTouch();
  if(playing&&!managing&&!shopOpen)pauseRun();
  feed('Graphics interrupted. Your progress was saved; waiting for graphics to recover.');
 });
-renderer.domElement.addEventListener('webglcontextrestored',()=>{applyGraphics();feed('Graphics restored.');});
+renderer.domElement.addEventListener('webglcontextrestored',()=>{contextLost=false;resizeKey='';previousFrameTime=performance.now();applyGraphics();feed('Graphics restored.');});
 
 const nativeCap=(window as any).Capacitor;
 const isNative=!!nativeCap?.isNativePlatform?.();
 if(isNative){
  const app=nativeCap.Plugins?.App;
  void app?.addListener?.('appStateChange',({isActive}:{isActive:boolean})=>{
-  if(!isActive){saveGame();releaseAllTouch();if(playing&&!managing&&!shopOpen)pauseRun();sound.suspend(true);}
-  else sound.suspend(false);
+  if(!isActive){saveGame(false,true);releaseAllTouch();if(playing&&!managing&&!shopOpen)pauseRun();sound.suspend(true);}
+  else {previousFrameTime=performance.now();releaseAllTouch();sound.suspend(false);}
  });
  void app?.addListener?.('backButton',()=>{
   if(hub?.isOpen())hub.close();
@@ -2328,4 +2598,10 @@ feed("No free idle income: capture corners via Empire / M. Mama Nola's is your s
 if (loaded?.player.jobActive) feed('Interrupted delivery failed. Crew loyalty fell; your other progress is restored.');
 updateHud();
 drawMini();
-frame();
+let lastFrameError=-Infinity;
+const frameLoop=createFrameLoop(frame,callback=>requestAnimationFrame(callback),error=>{
+ releaseAllTouch();walkVelocity.set(0,0);previousFrameTime=performance.now();
+ const now=performance.now();
+ if(now-lastFrameError>5000){lastFrameError=now;console.error('Game frame recovered:',error);}
+});
+frameLoop.start();

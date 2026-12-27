@@ -27,8 +27,10 @@ export function createStreetLife(scene:THREE.Scene){
  let collisionCooldown=0,deployCooldown=0;
  const closedEdges=new Set<string>();
  let obstacleKey='',safeNodes=new Set(network.nodes.map(n=>n.id)),initialized=false;
+ let safe=[...safeNodes];
  const active=(p?:Pursuit)=>p?.phase==='pursuit'||p?.phase==='search';
  return {update(dt:number,time:number,px:number,pz:number,heat:number,enabled:boolean,onHit:(speed:number)=>void,onDeploy?:((x:number,z:number)=>void),pursuit?:Pursuit,obstacles:readonly Point[]=[]){
+  dt=Number.isFinite(dt)?Math.max(0,Math.min(.05,dt)):0;
   signalRoot.visible=enabled;
   lamps.forEach((lamp,i)=>lamp.color.setHex(trafficLight(time,i===1)?0x5ff4a9:0xff493a));
   collisionCooldown=Math.max(0,collisionCooldown-dt);deployCooldown=Math.max(0,deployCooldown-dt);
@@ -43,8 +45,9 @@ export function createStreetLife(scene:THREE.Scene){
   if(signature!==obstacleKey){obstacleKey=signature;closedEdges.clear();
    for(const [id,list]of network.edges)for(const edge of list){const from=network.nodes[id]!;if(rawBlocked(from,network.nodes[edge.to]!,edge))closedEdges.add(`${from.x},${from.z}:${edge.to}`);}
    safeNodes=network.component((a,_b,e)=>closedEdges.has(`${a.x},${a.z}:${e.to}`));
+   safe=[...safeNodes];
   }
-  const safe=[...safeNodes];
+
   const blocked=(a:Point,_b:Point,edge:RoadEdge)=>!safeNodes.has(edge.to)||closedEdges.has(`${a.x},${a.z}:${edge.to}`);
   if(enabled&&!initialized){initialized=true;
    for(const car of cars)if(!safeNodes.has(car.node)){
@@ -58,7 +61,11 @@ export function createStreetLife(scene:THREE.Scene){
    car.replan-=dt;
    const chasing=car.police&&heat>=30&&active(pursuit);
    // Only observed positions enter the route planner. Search never reads hidden player coordinates.
-   const goal=chasing?(safe.map(id=>network.nodes[id]!).sort((a,b)=>Math.hypot(a.x-pursuit!.lastX,a.z-pursuit!.lastZ)-Math.hypot(b.x-pursuit!.lastX,b.z-pursuit!.lastZ))[0]?.id??car.node):car.destination;
+   let goal=car.destination;
+   if(chasing){
+    let best=Infinity;goal=car.node;
+    for(const id of safe){const n=network.nodes[id]!,dx=n.x-pursuit!.lastX,dz=n.z-pursuit!.lastZ,d=dx*dx+dz*dz;if(d<best){best=d;goal=id;}}
+   }
    if(!car.waypoints.length){
     if(car.junction){junctions.delete(car.junction);car.junction=null;}
     if(car.route.length){const edge=car.route.shift()!;car.waypoints=edge.points.map(p=>({...p}));car.node=edge.to;}
@@ -69,7 +76,7 @@ export function createStreetLife(scene:THREE.Scene){
      car.replan=2;
     }
    }else if(chasing&&goal!==car.destination&&car.replan<=0){car.destination=goal;car.route=network.route(car.node,goal,blocked);car.replan=2;}
-   let target=car.waypoints[0];while(target&&Math.hypot(target.x-car.x,target.z-car.z)<.22){car.waypoints.shift();target=car.waypoints[0];}
+   let target=car.waypoints[0],consumed=0;while(target&&consumed++<32&&Math.hypot(target.x-car.x,target.z-car.z)<.22){car.waypoints.shift();target=car.waypoints[0];}
    let desired=target?chasing?(pursuit!.phase==='search'?7:Math.min(13,8+heat*.04)):7:0;
    const yaw=target?Math.atan2(target.x-car.x,target.z-car.z):car.heading,delta=headingDelta(car.heading,yaw);
    if(Math.abs(delta)>.2)desired=Math.min(desired,4.5);
@@ -111,7 +118,7 @@ export function createStreetLife(scene:THREE.Scene){
    if(chasing&&pursuit!.phase==='pursuit'&&Math.hypot(car.x-px,car.z-pz)<14&&deployCooldown===0&&onDeploy){deployCooldown=25;onDeploy(car.x+2.5,car.z);}
    car.rig.root.position.set(car.x,0,car.z);car.rig.root.rotation.y=car.heading;car.rig.motion(car.speed,delta,desired===0,time);
   }
- },observers(){return cars.filter(c=>c.police&&c.rig.root.visible).map(c=>({x:c.x,z:c.z}));},
+ },colliders(){return cars;},observers(){return cars.filter(c=>c.police&&c.rig.root.visible).map(c=>({x:c.x,z:c.z}));},
  state(){return cars.map(c=>({x:c.x,z:c.z,heading:c.heading,speed:c.speed,police:c.police,node:c.node,waitingFor:c.waitingFor}));},
  positions(){return cars.filter(c=>c.rig.root.visible).map(c=>({x:c.x,z:c.z}));},
  sirenNear(x:number,z:number){return cars.some(c=>c.police&&c.rig.root.visible&&Math.hypot(c.x-x,c.z-z)<25);},near(x:number,z:number){return cars.some(c=>c.rig.root.visible&&Math.hypot(c.x-x,c.z-z)<2.3);},dispose(){cars.forEach(c=>c.rig.dispose());signalRoot.removeFromParent();housings.dispose();signals.forEach(s=>s.dispose());housingGeometry.dispose();lampGeometry.dispose();housingMaterial.dispose();lamps.forEach(m=>m.dispose());}};

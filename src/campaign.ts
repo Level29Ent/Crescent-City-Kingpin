@@ -1,4 +1,5 @@
 import {newReputation,restoreReputation,type Reputation} from './reputation.ts';
+import {restoreEmpireStory,type EmpireStory} from './empire-story.ts';
 import {newPursuits,restorePursuits,type Pursuits} from './pursuits.ts';
 import {newDepth,restoreDepth,type Depth} from './depth.ts';
 import {newAccessibility,restoreAccessibility,NEIGHBORHOODS,type Accessibility} from './polish.ts';
@@ -33,6 +34,7 @@ export const GOODS = [
 export const EVENTS = ['Quiet streets', 'Port blockade', 'Rival crew war', 'Police crackdown', 'Festival demand'] as const;
 export type Appearance = { gender: string; heritage: string; skin: number; outfit: number; hair: number };
 export type Campaign = {
+  empireStory?:EmpireStory;
   reputation:Reputation;
   pursuits:Pursuits;depth:Depth;districtVisits:string[];accessibility:Accessibility;kingpin:Kingpin;living:LivingCity; lifestyle:Lifestyle; cityStories:CityStories; legacy: LegacyState; expansion: Expansion; clean: number; dirty: number; heat: number; owned: string[]; crew: { id: string; loyalty: number; owed: number }[];
   inventory: number[]; upgrades: number; avatar: Appearance; clock: number; wageClock: number; marketClock: number;
@@ -199,6 +201,7 @@ export function restoreCampaign(value: unknown): Campaign | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Record<string, any>; const c = newCampaign();
   c.reputation=restoreReputation(v.reputation);
+  const empireStory=restoreEmpireStory(v.empireStory);if(empireStory)c.empireStory=empireStory;
   c.expansion = restoreExpansion(v.expansion);
   c.legacy=restoreLegacy(v.legacy);
   c.cityStories=restoreCityStories(v.cityStories);

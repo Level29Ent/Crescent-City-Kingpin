@@ -580,8 +580,8 @@ export function createCar(style: number, color: number): Car {
     body.visible = false;
     for (const wh of wheels) wh.pivot.visible = false;
   }
-  const emergencyLights:THREE.PointLight[]=[];
-  if(police){for(const [x,color]of [[-.4,0xff2233],[.4,0x3377ff]]){const light=new THREE.PointLight(color,0,9,2);light.position.set(x!,h0+ch+cabH+.3,0);root.add(light);emergencyLights.push(light);}}
+  // Emissive light bars preserve the police signal without changing scene light counts,
+  // which would recompile shaders whenever a cruiser appears or disappears.
   const cabin=addVehicleCabin(root,style,w,cabZ,h0,ch,cabH);
   let last = -1, rot = 0,previousSpeed=0;
   const car: Car = {
@@ -605,7 +605,6 @@ export function createCar(style: number, color: number): Car {
       tail.color.setHex(braking ? 0xff3030 : 0x8a0a0a);
       if (barR && barB) {
         const on = Math.floor(time * 6) % 2 === 0;
-        emergencyLights.forEach((light,i)=>light.intensity=(i===0?on:!on)?9:0);
         barR.emissiveIntensity = on ? 2.2 : 0.1;
         barB.emissiveIntensity = on ? 0.1 : 2.2;
       }
@@ -616,6 +615,10 @@ export function createCar(style: number, color: number): Car {
       root.removeFromParent();
     },
   };
+  // Body and bumper footprint; mirrors and opened doors are excluded.
+  const rear=suv?.27:freight?.1:.15;
+  const front=offroad?.34:police?.3:.15;
+  root.userData.collider={halfWidth:(w+.05)/2,halfLength:(len+rear+front)/2};
   return car;
 }
 
@@ -650,6 +653,7 @@ function createMotorcycle(color: number): Car {
   const scarMat=new THREE.MeshStandardMaterial({color:0x29231e,transparent:true,opacity:0});
   const scar=part(box(),scarMat,.46,.025,.5,0,1.18,.3,body);scar.name='vehicle-damage';
   let last=0,spin=0;
+  root.userData.collider={halfWidth:.4,halfLength:1.32};
   return {damage(condition){scarMat.opacity=(1-Math.max(0,Math.min(100,condition))/100)*.9;},root,cockpit:null,openDoor(){},detail(){},passengerSeat:null,driverSeat:new THREE.Vector3(0,1,-.25),motion(speed,steer,brake,time){
     const dt=Math.max(0,Math.min(.1,time-last));last=time;spin+=speed*dt/.4;
     wheels.forEach(w=>{w.spin.rotation.x=spin;});wheels[1]!.pivot.rotation.y=steer*.4;

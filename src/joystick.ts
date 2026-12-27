@@ -15,6 +15,7 @@ export function mountJoystick(element: HTMLElement, enabled: () => boolean) {
   const knob = element.querySelector<HTMLElement>('.joystick-knob')!;
   const value = { x: 0, y: 0 };
   let pointer: number | null = null;
+  let pointerType='';
   let origin: {x:number;y:number} | null = null;
   const reset = () => {
     const previous=pointer;
@@ -61,7 +62,7 @@ export function mountJoystick(element: HTMLElement, enabled: () => boolean) {
     if(pointer!==null&&e.isPrimary)reset();
     if(pointer!==null)return false;
     if(e.cancelable)e.preventDefault();
-    pointer=e.pointerId;
+    pointer=e.pointerId;pointerType=e.pointerType;
     try{element.setPointerCapture(e.pointerId);}catch{/* Window listeners still track this pointer. */}
     element.classList.add('joystick-active');
     if(floating){origin={x:e.clientX,y:e.clientY};placeBase(e.clientX,e.clientY);value.x=value.y=0;}
@@ -74,8 +75,11 @@ export function mountJoystick(element: HTMLElement, enabled: () => boolean) {
   addEventListener('pointerup',end);
   addEventListener('pointercancel',end);
   element.addEventListener('lostpointercapture',end);
+  const touchEnd=(e:TouchEvent)=>{if(pointer!==null&&pointerType==='touch'&&e.touches.length===0)reset();};
+  addEventListener('touchend',touchEnd,{passive:true});
+  addEventListener('touchcancel',touchEnd,{passive:true});
   for(const type of ['touchstart','touchmove'] as const)element.addEventListener(type,e=>{if(e.cancelable)e.preventDefault();},{passive:false});
   addEventListener('blur',reset);addEventListener('orientationchange',reset);addEventListener('pagehide',reset);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
-  return { value, reset, begin };
+  return { value, reset, begin, get pointerId(){return pointer;} };
 }

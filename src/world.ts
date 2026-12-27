@@ -1,4 +1,5 @@
 // Crescent City Kingpin (standalone): the map, districts, shop tables and collision. No engine needed.
+import {HOODS,HOOD_STRUCTURES,HOOD_FENCES} from './hood-layout.ts';
 const hypot = Math.hypot;
 
 // ───────────────────────── Map ─────────────────────────
@@ -176,6 +177,22 @@ function buildBlock(bx: number, bz: number) {
   const r = rng(Math.imul(bx + 300, 7919) ^ Math.imul(bz + 300, 104729));
   const d = districtAt(bx, bz);
   const key = `${bx},${bz}`;
+  // Residential New Orleans blocks replace selected outer-neighborhood blocks.
+  const hood=HOODS.find(n=>n.x===bx&&n.z===bz);
+  if(hood){
+   for(const s of HOOD_STRUCTURES){
+    if(Math.abs(s.x-bx)>23||Math.abs(s.z-bz)>23)continue;
+    building(s.x-s.w/2,s.z-s.d/2,s.x+s.w/2,s.z+s.d/2,s.height,s.color,s.kind==='house'?20:21,s.name||undefined);
+   }
+   for(const f of HOOD_FENCES){
+    if(Math.abs(f.x0-bx)>23||Math.abs(f.z0-bz)>23)continue;
+    BOXES.push({x0:Math.min(f.x0,f.x1)-.06,y0:0,z0:Math.min(f.z0,f.z1)-.06,x1:Math.max(f.x0,f.x1)+.06,y1:1.25,z1:Math.max(f.z0,f.z1)+.06,color:0x756653});
+   }
+   for(const [lx,lz] of [[-22,-22],[22,-22],[-22,22],[22,22]]){
+    BOXES.push({x0:bx+lx-.12,y0:0,z0:bz+lz-.12,x1:bx+lx+.12,y1:4.5,z1:bz+lz+.12,color:0x33332e});
+   }
+   return;
+  }
   // Landmarks first.
   if (key === "-30,30") {
     // Jackson Square: a plaza with the cathedral on its north edge.
@@ -311,6 +328,35 @@ export const PARKED_CARS: [number, number, number, number][] = (() => {
 
 // ───────────────────────── Collision ─────────────────────────
 const SOLID = BOXES.filter((b) => b.y0 < 1.8 && b.y1 > 0.1);
+// Preserve original ordering within each query so existing push-out behavior is unchanged.
+const SOLID_CELL=16;
+const solidBins=new Map<number,number[]>();
+const binKey=(x:number,z:number)=>(x+1024)*4096+(z+1024);
+SOLID.forEach((b,i)=>{
+ for(let x=Math.floor(b.x0/SOLID_CELL);x<=Math.floor(b.x1/SOLID_CELL);x++)
+  for(let z=Math.floor(b.z0/SOLID_CELL);z<=Math.floor(b.z1/SOLID_CELL);z++){
+   const k=binKey(x,z);let list=solidBins.get(k);if(!list){list=[];solidBins.set(k,list);}list.push(i);
+  }
+});
+const solidSeen=new Uint32Array(SOLID.length);let solidStamp=0;
+const solidCandidates:Box[]=[];
+function nearbySolids(x:number,z:number,r:number):readonly Box[]{
+ // Large queries are rare; scanning keeps their cost predictable.
+ if(!Number.isFinite(x)||!Number.isFinite(z)||r>12||Math.abs(x)>1000||Math.abs(z)>1000)return SOLID;
+ solidStamp=(solidStamp+1)>>>0;
+ if(solidStamp===0){solidSeen.fill(0);solidStamp=1;}
+ solidCandidates.length=0;
+ const indices:number[]=solidIndices;indices.length=0;
+ for(let bx=Math.floor((x-r)/SOLID_CELL);bx<=Math.floor((x+r)/SOLID_CELL);bx++)
+  for(let bz=Math.floor((z-r)/SOLID_CELL);bz<=Math.floor((z+r)/SOLID_CELL);bz++){
+   const list=solidBins.get(binKey(bx,bz));if(!list)continue;
+   for(const i of list)if(solidSeen[i]!==solidStamp){solidSeen[i]=solidStamp;indices.push(i);}
+  }
+ if(indices.length>1)indices.sort((a,b)=>a-b);
+ for(const i of indices)solidCandidates.push(SOLID[i]!);
+ return solidCandidates;
+}
+const solidIndices:number[]=[];
 
 export function walkable(x: number, z: number): boolean {
   if (x < -WORLD_X || x > WORLD_X || z < WORLD_Z_MIN || z > WORLD_Z_MAX) return false;
@@ -324,10 +370,14 @@ export function walkable(x: number, z: number): boolean {
 
 /** How far to move a circle at (x,z) so it clears every solid box. */
 export function pushOut(x: number, z: number, r: number): { x: number; z: number; hit: boolean } {
+  return pushOutUsing(x,z,r,false);
+}
+function pushOutUsing(x:number,z:number,r:number,full:boolean):{x:number;z:number;hit:boolean}{
   let px = 0;
   let pz = 0;
   let hit = false;
-  for (const b of SOLID) {
+  const candidates=full?SOLID:nearbySolids(x,z,r+2);
+  for (const b of candidates) {
     const qx = x + px;
     const qz = z + pz;
     if (qx < b.x0 - r || qx > b.x1 + r || qz < b.z0 - r || qz > b.z1 + r) continue;
@@ -351,6 +401,7 @@ export function pushOut(x: number, z: number, r: number): { x: number; z: number
       else pz += down + r;
     }
   }
+  if(!full&&candidates!==SOLID&&(Math.abs(px)>2||Math.abs(pz)>2))return pushOutUsing(x,z,r,true);
   return { x: px, z: pz, hit };
 }
 

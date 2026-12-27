@@ -688,6 +688,7 @@ export function createScenery(scene: THREE.Scene): Scenery {
   void mansionPorches;
   BUILDINGS.forEach((b, bi) => {
     if (b.style === 9) return; // casino drawn separately
+    if (b.style === 20 || b.style === 21) return; // rendered by the merged neighborhood art
     const rnd = mulberry(bi * 7919 + 13);
     const cx = (b.x0 + b.x1) / 2;
     const cz = (b.z0 + b.z1) / 2;

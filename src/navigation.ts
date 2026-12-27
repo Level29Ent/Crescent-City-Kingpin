@@ -11,9 +11,19 @@ import {STORIES,DISCOVERIES} from './city-stories.ts';
 export type Point={x:number;z:number};
 // All route markers and interaction ranges resolve to the same collision-free approach.
 const approaches=new Map<string,Point>();
+let interiorDoors:Map<number,Map<number,Point>>|null=null;
+function getInteriorDoors(){
+ if(interiorDoors)return interiorDoors;
+ interiorDoors=new Map<number,Map<number,Point>>();
+ for(const entry of INTERIORS){
+  let row=interiorDoors.get(entry.x);if(!row){row=new Map();interiorDoors.set(entry.x,row);}
+  if(!row.has(entry.z)){const d=facadeDoor(entry);row.set(entry.z,{x:d.x,z:d.z});}
+ }
+ return interiorDoors;
+}
 export function approach(point:Point):Point{
- const entry=INTERIORS.find(b=>b.x===point.x&&b.z===point.z);
- if(entry){const d=facadeDoor(entry);return {x:d.x,z:d.z};}
+ const door=getInteriorDoors().get(point.x)?.get(point.z);
+ if(door)return {x:door.x,z:door.z};
  const key=`${point.x},${point.z}`;const cached=approaches.get(key);if(cached)return cached;const remember=(p:Point)=>{if(approaches.size<500)approaches.set(key,p);return p;};
  if(walkable(point.x,point.z)&&!pushOut(point.x,point.z,.65).hit)return remember({x:point.x,z:point.z});
  for(let r=1;r<=24;r++)for(let i=0;i<32;i++){const a=i*Math.PI/16,x=point.x+Math.sin(a)*r,z=point.z+Math.cos(a)*r;if(walkable(x,z)&&!pushOut(x,z,.65).hit)return remember({x,z});}

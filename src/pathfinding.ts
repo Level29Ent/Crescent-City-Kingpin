@@ -5,7 +5,7 @@ export class MinHeap<T>{
  push(value:T,score:number){const h=this.heap;h.push({value,score});let i=h.length-1;while(i>0){const p=(i-1)>>1;if(h[p]!.score<=score)break;[h[i],h[p]]=[h[p]!,h[i]!];i=p;}}
  pop(){const h=this.heap,first=h[0];if(!first)return undefined;const end=h.pop()!;if(h.length){h[0]=end;let i=0;while(true){let c=i*2+1;if(c>=h.length)break;if(c+1<h.length&&h[c+1]!.score<h[c]!.score)c++;if(h[i]!.score<=h[c]!.score)break;[h[i],h[c]]=[h[c]!,h[i]!];i=c;}}return first.value;}
 }
-export function clearSegment(a:Point,b:Point,clear:(x:number,z:number)=>boolean,spacing=.25){const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/spacing));for(let i=0;i<=n;i++)if(!clear(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n))return false;return true;}
+export function clearSegment(a:Point,b:Point,clear:(x:number,z:number)=>boolean,spacing=.25){const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/spacing));if(!Number.isFinite(n)||n>4096)return false;for(let i=0;i<=n;i++)if(!clear(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n))return false;return true;}
 /** Bounded A*, sampled edges prevent diagonal corner-cutting and thin-wall tunnelling. */
 export function createNavigator(clear:(x:number,z:number)=>boolean,step=2,min=-238,max=238){
  const width=Math.floor((max-min)/step)+1,key=(x:number,z:number)=>z*width+x;

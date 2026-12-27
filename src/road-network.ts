@@ -53,7 +53,7 @@ export function createRoadNetwork(clear:(x:number,z:number)=>boolean=(x,z)=>city
   },
   route(start:number,goal:number,blocked:(a:Point,b:Point,edge:RoadEdge)=>boolean=()=>false):RoadEdge[]{
    if(start===goal)return [];const open=new MinHeap<number>(),cost=new Map([[start,0]]),parent=new Map<number,{from:number;edge:RoadEdge}>();open.push(start,0);const closed=new Set<number>();
-   while(open.size){const id=open.pop()!;if(closed.has(id))continue;if(id===goal){const result:RoadEdge[]=[];let k=id;while(k!==start){const p=parent.get(k)!;result.push(p.edge);k=p.from;}return result.reverse();}closed.add(id);
+   let iterations=0;const limit=Math.max(64,nodes.length*16);while(open.size&&iterations++<limit){const id=open.pop()!;if(closed.has(id))continue;if(id===goal){const result:RoadEdge[]=[];let k=id;while(k!==start){const p=parent.get(k);if(!p||result.length>=nodes.length)return [];result.push(p.edge);k=p.from;}return result.reverse();}closed.add(id);
     for(const edge of edges.get(id)??[]){if(blocked(nodes[id]!,nodes[edge.to]!,edge))continue;const g=cost.get(id)!+edge.length;if(g>=(cost.get(edge.to)??Infinity))continue;cost.set(edge.to,g);parent.set(edge.to,{from:id,edge});open.push(edge.to,g+distance(nodes[edge.to]!,nodes[goal]!));}
    }return [];
   }

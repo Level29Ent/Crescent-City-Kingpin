@@ -1,3 +1,6 @@
+import {hoodDoor} from './hood-layout.ts';
+import {furnishHoodInterior,disposeHoodInterior} from './hood-interiors.ts';
+import {createLootProp} from './procedural-props.ts';
 import {interiorLighting} from "./material-finish.ts";
 import {ROBBABLE} from './street-heists.ts';
 import {createInteriorLife} from './interior-life.ts';
@@ -73,6 +76,12 @@ export const INTERIORS = [
   { id:'pawn', name:'Uptown Pawn Shop', x:-120,z:60, tab:'Market', theme:'antique', color:0x456c63 },
   { id:'casino', name:'Grand Hotel & Casino Lobby', x:35,z:202, tab:'Heists', theme:'casino', color:0x87433e },
   { id:'dock', name:'Warehouse Cargo Office', x:90,z:124, tab:'Garage', theme:'warehouse', color:0x55715d },
+  {id:'hood-bodega',name:'Claiborne Corner Bodega',x:hoodDoor('hood-bodega').x,z:hoodDoor('hood-bodega').z,tab:'Properties',theme:'cafe',color:0x8b6846},
+  {id:'hood-stash',name:'Magnolia Street Stash House',x:hoodDoor('hood-stash').x,z:hoodDoor('hood-stash').z,tab:'Properties',theme:'hq',color:0x596454},
+  {id:'hood-barber',name:'Dryades Fade & Lounge',x:hoodDoor('hood-barber').x,z:hoodDoor('hood-barber').z,tab:'Properties',theme:'cafe',color:0x765044},
+  {id:'hood-pawn',name:'St. Claude Pawn & Gear',x:hoodDoor('hood-pawn').x,z:hoodDoor('hood-pawn').z,tab:'Properties',theme:'antique',color:0x6d624b},
+  {id:'hood-warehouse',name:'Algiers Dockside Warehouse',x:hoodDoor('hood-warehouse').x,z:hoodDoor('hood-warehouse').z,tab:'Properties',theme:'warehouse',color:0x59665f},
+  {id:'hood-body',name:'Bywater Body Shop',x:hoodDoor('hood-body').x,z:hoodDoor('hood-body').z,tab:'Properties',theme:'garage',color:0x70685a},
 ] as const;
 export type InteriorDefinition = typeof INTERIORS[number];
 export type Obstacle = {x:number;z:number;w:number;d:number};
@@ -150,7 +159,10 @@ export function createInterior(def:InteriorDefinition,appearance:Appearance,cust
   }else if(def.theme==='antique'){
     for(const x of [-5,5]){box(x,1.2,0,1.3,2.4,8,0x76563b,true);for(let z=-3;z<=3;z+=2){box(x,2,z,.6,.7,.6,0xd2b577);box(x,.7,z,.8,.5,.5,0x477d81);}}
   }else if(def.theme==='warehouse'){
-    for(const x of [-4,4])for(const z of [-2,2]){box(x,.8,z,2,1.6,2,0x937247,true);box(x,1.64,z,2,.06,2,0xba9b69);}
+    for(const x of [-4,4])for(const z of [-2,2]){
+    const base=box(x,.8,z,2,1.6,2,0x937247,true);base.visible=false;
+    const prop=createLootProp(x<0?'crate':'package');prop.scale.set(1.9,2.2,2.6);prop.position.set(x,0,z);scene.add(prop);
+   }
   }else if(def.theme!=='dispensary'){
     for(const x of [-4,4])for(const z of [-1,3]){box(x,.65,z,1.8,1.3,1.3,0x956a46,true);box(x,.35,z+1.1,.7,.7,.6,0x395c5a,true);}
     for(let i=0;i<5;i++)box(-4+i*2,.1,-7,1,.2,.5,0xe8b866);
@@ -209,7 +221,17 @@ export function createInterior(def:InteriorDefinition,appearance:Appearance,cust
     sign('MISSISSIPPI RIVER · MOORED AT EASTBANK',0,2.65,7.7,'#8bdde9').scale.setScalar(.7);
   }
   if(stockroom){sign('PRIVATE STOCKROOM · QUIET SAFE',0,3,-7.5,'#f2cc83');box(4,.8,-5.8,1.6,1.6,1.3,0x41565d,true);box(4,.8,-5.1,1.2,1.2,.05,0xbda46c);box(0,.035,-3.5,1.4,.05,.7,0x67bca2);for(const x of [-6,6])for(const z of [-3,0,3])box(x,.7,z,.8,1.4,.8,0x9b7d4e);}
-  const life=createInteriorLife(scene,obstacles,INTERIORS.findIndex(b=>b.id===def.id)+2,def.id==='bank'||def.id==='riverboat',stockroom||def.id.startsWith('home-')?0:4);
+  if(def.id.startsWith('hood-')){
+   for(const child of [...scene.children]){
+    const mesh=child as THREE.Mesh;
+    if(!mesh.isMesh||child===floor||walls.includes(child as typeof walls[number]))continue;
+    const p=child.position;
+    if(Math.abs(p.x)>2.6&&p.y<3.6&&Math.abs(p.x)<6.7)child.removeFromParent();
+   }
+   for(let i=obstacles.length-1;i>=0;i--)if(Math.abs(obstacles[i]!.x)>2.6)obstacles.splice(i,1);
+   furnishHoodInterior(def.id,scene,obstacles);
+  }
+  const life=createInteriorLife(scene,obstacles,INTERIORS.findIndex(b=>b.id===def.id)+2,def.id==='bank'||def.id==='riverboat',def.id.startsWith('hood-')?1:stockroom||def.id.startsWith('home-')?0:4);
   const avatar:Person=createPerson('player',5,appearance,customization);scene.add(avatar.root);
-  return {scene,avatar,obstacles,life,dispose(){disposeLighting();disposeDressing();life.dispose();floorTexture.dispose();wallTexture.dispose();this.avatar.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m instanceof THREE.MeshBasicMaterial)m.map?.dispose();m.dispose();});}};
+  return {scene,avatar,obstacles,life,dispose(){const custom=scene.getObjectByName('hood-interior');if(custom)disposeHoodInterior(custom);disposeLighting();disposeDressing();life.dispose();floorTexture.dispose();wallTexture.dispose();this.avatar.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m instanceof THREE.MeshBasicMaterial)m.map?.dispose();m.dispose();});}};
 }
