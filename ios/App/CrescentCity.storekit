@@ -1,0 +1,59 @@
+{
+  "identifier": "CrescentCityLocal",
+  "products": [
+    {
+      "displayPrice": "1.99",
+      "familyShareable": false,
+      "internalID": "1",
+      "localizations": [
+        {
+          "description": "Optional cosmetic content for Crescent City Kingpin.",
+          "displayName": "Royal Brass",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.level29ent.crescentcitykingpin.theme_royal",
+      "referenceName": "Royal Brass",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": false,
+      "internalID": "2",
+      "localizations": [
+        {
+          "description": "Optional cosmetic content for Crescent City Kingpin.",
+          "displayName": "Midnight Neon",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.level29ent.crescentcitykingpin.theme_midnight",
+      "referenceName": "Midnight Neon",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "2.99",
+      "familyShareable": false,
+      "internalID": "3",
+      "localizations": [
+        {
+          "description": "Optional cosmetic content for Crescent City Kingpin.",
+          "displayName": "Level 29 Supporter",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.level29ent.crescentcitykingpin.supporter",
+      "referenceName": "Level 29 Supporter",
+      "type": "NonConsumable"
+    }
+  ],
+  "nonRenewingSubscriptions": [],
+  "subscriptionGroups": [],
+  "settings": {
+    "_failTransactionsEnabled": false
+  },
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

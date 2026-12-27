@@ -1,0 +1,21 @@
+{
+	"appId": "com.level29ent.crescentcitykingpin",
+	"appName": "Crescent City Kingpin",
+	"webDir": "dist",
+	"backgroundColor": "#100c20",
+	"loggingBehavior": "none",
+	"android": {
+		"allowMixedContent": false,
+		"webContentsDebuggingEnabled": false
+	},
+	"ios": {
+		"contentInset": "never",
+		"scrollEnabled": false,
+		"backgroundColor": "#100c20",
+		"webContentsDebuggingEnabled": false
+	},
+	"packageClassList": [
+		"AppPlugin",
+		"HapticsPlugin"
+	]
+}

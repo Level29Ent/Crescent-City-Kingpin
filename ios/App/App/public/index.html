@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Crescent City Kingpin</title>
+    <meta name="description" content="Crescent City Kingpin — rise through New Orleans in an ad-free 3D adventure by Level 29 Entertainment." />
+    <meta name="theme-color" content="#100c20" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Crescent City" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./brand/icon-32.png" />
+    <link rel="apple-touch-icon" href="./brand/icon-180.png" />
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #1b1424; font-family: "Trebuchet MS", system-ui, sans-serif; color: #fff; }
+      #app { position: fixed; inset: 0; }
+      canvas { display: block; }
+      #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px #000; }
+      #hud > * { position: absolute; }
+      #stats { left: 16px; top: 14px; font-size: 15px; }
+      #cash { font-size: 30px; font-weight: 800; color: #8cf08c; }
+      #goal { opacity: 0.7; font-size: 12px; }
+      .bar { width: 200px; height: 10px; background: #0008; border: 1px solid #fff4; margin-top: 6px; }
+      .bar i { display: block; height: 100%; }
+      #hp i { background: #e04848; } #armor i { background: #4a8ae0; }
+      #heat { font-size: 22px; color: #ffd23a; letter-spacing: 3px; margin-top: 6px; }
+      #weapon { margin-top: 6px; }
+      #obj { top: 14px; left: 50%; transform: translateX(-50%); text-align: center; font-size: 15px; background: #0006; padding: 6px 14px; border-radius: 6px; }
+      #feed { left: 16px; bottom: 16px; font-size: 14px; max-width: 420px; }
+      #feed div { margin-top: 3px; background: #0006; padding: 3px 8px; border-radius: 4px; }
+      #mini { right: 16px; bottom: 16px; width: 180px; height: 180px; border: 2px solid #fff6; border-radius: 6px; background: #14101c; }
+      #cross { left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; border: 2px solid #fffc; border-radius: 50%; }
+      #cross.hit { border-color: #ff4040; }
+      #hurt { inset: 0; background: radial-gradient(transparent 50%, #d00a); opacity: 0; transition: opacity 0.3s; }
+      #prompt { left: 50%; bottom: 120px; transform: translateX(-50%); font-size: 18px; background: #0008; padding: 6px 14px; border-radius: 6px; display: none; }
+      #speed { right: 16px; bottom: 206px; font-size: 22px; font-weight: 700; }
+      .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; background: #120c1ccc; text-align: center; z-index: 5; }
+      .overlay h1 { font-size: 54px; margin: 0; color: #ffb347; text-shadow: 0 0 20px #ff6a00aa; letter-spacing: 2px; }
+      .overlay p { max-width: 560px; line-height: 1.5; opacity: 0.9; }
+      button { font: inherit; font-weight: 700; padding: 10px 22px; border: 0; border-radius: 6px; background: #e9a23a; color: #20140a; cursor: pointer; }
+      button:hover { background: #ffc15a; } button:disabled { background: #555; color: #999; cursor: default; }
+      #shop { display: none; } #shop .panel { background: #241a30; border: 2px solid #e9a23a; border-radius: 10px; padding: 18px 22px; width: 480px; text-align: left; }
+      #shop .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
+      #shop .row small { display: block; opacity: 0.7; }
+      #stats { padding: 14px 18px; background: linear-gradient(135deg, #101c26ed, #171626c9); border: 1px solid #d4b47855; border-radius: 12px; box-shadow: 0 8px 40px #0004; }
+      #city { right: 16px; top: 16px; text-align: right; max-width: 260px; background: #101c26dc; padding: 12px 16px; border-right: 3px solid #d4b478; border-radius: 6px; }
+      #cityTime { color: #f2cc83; font-size: 13px; letter-spacing: 1.5px; }
+      #demand { font-size: 12px; margin-top: 8px; color: #86dcd7; }
+      #streak, #reserveLabel { font-size: 11px; margin-top: 9px; color: #b7c8d5; }
+      #reserve i { background: linear-gradient(90deg, #46b9ae, #b0ffe6); transition: width .1s linear; }
+      #obj { top: 20px; max-width: calc(100vw - 640px); border: 1px solid #d4b47844; background: #101c26de; line-height: 1.5; }
+      #mini { border-radius: 50%; border-color: #d4b478aa; box-shadow: 0 4px 30px #0008; }
+      #start { background: radial-gradient(ellipse at 50% 30%, #243447b8, #080d17f2); padding: 24px; box-sizing: border-box; }
+      .eyebrow { color: #8ddad4; letter-spacing: 5px; font-size: 12px; margin-bottom: 16px; }
+      .overlay h1 { font-size: clamp(30px, 5vw, 64px); max-width: 850px; line-height: 1.05; color: #f1ce8f; text-shadow: 0 3px 25px #0009; }
+      .features { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 18px 0; }
+      .features span { border: 1px solid #88c9c54d; padding: 8px 12px; border-radius: 20px; font-size: 12px; color: #b9e3df; background: #14232caa; }
+      #go { min-width: 220px; letter-spacing: 2px; background: linear-gradient(110deg, #d9a65a, #f5d49b); }
+      .quality { margin-top: 18px; font-size: 12px; color: #b7c8d5; }
+      select { margin-left: 8px; font: inherit; padding: 6px; background: #14232c; color: #fff; border: 1px solid #88c9c566; border-radius: 4px; }
+      .priority { width: 100%; font-size: 13px; background: #86dcd7; }
+      #shop .panel { max-width: calc(100vw - 64px); max-height: 85vh; overflow: auto; }
+      @media (max-width: 760px) { #stats { padding: 8px; left: 8px; top: 8px; } .bar { width: 140px; } #cash { font-size: 24px; } #city { right: 8px; top: 8px; max-width: 150px; padding: 8px; } #obj { top: 220px; max-width: 80vw; width: 80vw; font-size: 12px; } #mini { width: 125px; height: 125px; } #speed { bottom: 155px; } #feed { max-width: 52vw; font-size: 11px; } .overlay p { font-size: 13px; } }
+    </style>
+  <script type="module" crossorigin src="./assets/index-C5ZcmfIV.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three-Cod7YAPt.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-5KqNO9i4.css">
+</head>
+  <body>
+    <div id="app"></div>
+    <section id="pauseMenu" class="overlay" hidden aria-label="Pause menu"><h1>PAUSED</h1><p>Back up your run or return to the city.</p><button id="resumeRun">RESUME</button><button id="pauseSave">SAVE GAME</button><button id="exportSave">EXPORT SAVE CODE</button><label>Import save code<textarea id="importCode" rows="3" aria-label="Import save code"></textarea></label><button id="importSave">IMPORT (REPLACES THIS DEVICE’S RUN)</button><p id="saveNotice" aria-live="polite"></p></section>
+    <section id="cityPhone" class="overlay" hidden role="dialog" aria-modal="true" aria-label="Mission phone"><h1>CRESCENT PHONE</h1><button id="phoneClose">CLOSE PHONE</button><div id="phoneContent"></div></section>
+    <section id="weaponWheel" class="overlay" hidden role="dialog" aria-modal="true" aria-label="Weapon selection"><h1>WEAPONS</h1><p>Choose an owned weapon. Game paused. Q / Escape to return.</p><div id="weaponChoices"></div><button id="weaponClose">RETURN TO GAME</button></section>
+    <div id="cashBurst" aria-hidden="true">▰ $ ▰ $ ▰</div>
+    <aside id="milestoneToast" hidden aria-live="polite"></aside>
+    <section id="cinematic" hidden aria-label="Cinematic introduction"><div class="cinematic-copy"><p>LEVEL 29 PRESENTS</p><h1 id="introTitle">AFTER THE FLOOD</h1><p id="introCaption"></p></div><button id="skipIntro">SKIP TO CHARACTER</button></section>
+    <div id="hud"><p id="missionGuide" aria-live="polite"></p><aside id="escapeMeter" hidden><span id="escapeLabel"></span><progress id="escapeProgress" max="1" value="0" aria-label="Police detection or escape progress"></progress></aside>
+      <div class="hud-top">
+      <div id="stats">
+        <div id="cash">$300 clean</div><div id="dirty">$0 dirty</div><div id="goal"></div>
+        <div class="bar" id="hp"><i></i></div><div class="bar" id="armor"><i></i></div>
+        <div id="heat"></div><div id="weapon"></div>
+        <div id="reserveLabel">STAMINA · SHIFT</div><div class="bar" id="reserve"><i style="width:100%"></i></div>
+        <div id="streak">Delivery streak 0</div>
+      </div>
+      <div id="city"><div id="insideLabel"></div><div id="weather">CLEAR</div><div id="cityTime">18:00 · GOLDEN HOUR</div><div id="demand"></div><button id="hudDetailsToggle" aria-expanded="false" aria-controls="hudDetails">OBJECTIVES & HELP</button></div>
+      <div id="obj" aria-live="polite"></div>
+      <section id="hudDetails" aria-label="Objectives and help" hidden>
+        <div id="arrivalHelp" aria-live="polite"></div>
+        <p id="openingGuide" hidden></p>
+        <div class="quest-card"><span id="objectiveArrow" aria-hidden="true"></span><div id="questTracker"></div></div>
+        <small id="miniLegend">△ Police · □ Business · Gold ◆ Contact · White ◆ Route<br />Dashed white: advisory street route · blue ring: search</small>
+      </section>
+      <div class="hud-notices" aria-label="City updates"><div id="vehicleWarning" role="status" hidden></div><section id="missionPanel" aria-label="Mission briefing and outcome" hidden><span id="missionPortrait" aria-hidden="true"></span><div><small id="missionSpeaker"></small><h2 id="missionTitle"></h2><p id="missionDialogue"></p><p id="missionStage"></p></div><button id="missionDismiss" aria-label="Dismiss mission card">×</button></section><div id="neighborhoodIntro" hidden><strong id="neighborhoodName"></strong><span id="neighborhoodTag"></span></div><div id="replayBanner" role="status" hidden></div><div id="enemyReaction" role="status" hidden></div><div id="cityActivityStatus" role="status" hidden></div><div id="bossWarning" role="alert" hidden></div></div>
+      </div>
+      <div class="hud-bottom">
+      <div id="feed"></div>
+      <div class="minimap-card"><canvas id="mini" width="180" height="180" aria-label="North-up minimap: roads, route, police, businesses and crew"></canvas></div>
+      <div id="speed"></div>
+      <div id="prompt"></div>
+      </div>
+      <div id="cross"></div><div id="combatFeedback" aria-live="polite"></div>
+      <div id="hurt"></div><div id="damageDirection" aria-label="Incoming damage direction" hidden>▲</div>
+      <div id="interactionGlow" hidden></div>
+    </div>
+    <nav id="toolbar" aria-label="Game controls"><button id="phoneOpen">PHONE · P</button><button id="weaponOpen">WEAPONS · Q</button><button id="holdObjective" hidden>HOLD INTERACT</button><button id="manage">MAP · M</button><button id="paradeView" hidden>PARADE BALCONY</button><button id="exitInterior" hidden>EXIT BUILDING</button><button id="businessTalk" hidden>TALK TO STAFF</button><button id="stockroomKey" hidden>STOCKROOM ACCESS · $75</button><button id="stockroomDoor" hidden>ENTER STOCKROOM</button><button id="holdUp" hidden>HOLD UP REGISTER</button><button id="raidInteract" hidden>HOLD · INTERACT</button><button id="openCityMap">CITY MAP</button><button id="contextAction" hidden>E · INTERACT</button><button id="useMedkit">MEDKIT · H (0)</button><button id="clearWaypoint">CLEAR ROUTE</button><button id="driverCamera" hidden>DRIVER CAMERA · V</button><button id="checkpointRetry" hidden>CHECKPOINT / JOURNAL</button><button id="stopReplay" hidden>EXIT REPLAY</button><button id="pauseButton">PAUSE / SAVE</button><button id="mute" aria-label="Toggle mute">MUTE</button></nav>
+    <div id="touchControls" aria-label="Touch game controls">
+      <div class="touchMove"><div id="moveJoystick" role="group" aria-label="Movement joystick" aria-valuetext="Centered"><span class="joystick-label">MOVE / DRIVE</span><span class="joystick-knob"></span></div></div>
+      <div class="touchActions"><button data-control="ShiftLeft">SPRINT / NITRO</button><button data-control="Space">BRAKE</button><button data-control="jump">JUMP</button><button data-control="dodge">DODGE</button><button data-control="vehicle">VEHICLE</button><button data-control="wheel">WEAPONS</button><button data-control="shoulder">SHOULDER</button><button data-control="KeyB">HANDBRAKE</button><button data-control="KeyE">INTERACT</button><button data-control="fire">FIRE</button><button data-control="aim">AIM</button><button data-control="weapon">WEAPON</button><button data-control="reload">RELOAD</button><button data-control="cover">COVER</button><button data-control="takedown">TAKEDOWN · T</button><button data-control="distract">DISTRACT · G</button><button data-control="KeyL">HOLD LOCKPICK · L</button></div>
+    </div>
+    <section id="empire" class="overlay" role="dialog" aria-modal="true" aria-label="City map and pause menu" hidden>
+      <div class="empire-shell"><header><h1>PAUSED</h1><button id="empireClose">Return to city</button></header><p id="empireSummary"></p><nav id="empireTabs" aria-label="Pause sections"></nav><div id="empireContent"></div></div>
+    </section>
+    <section id="welcome" class="overlay" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle" hidden><div class="welcome-panel"><h2 id="welcomeTitle">WELCOME BACK, KINGPIN</h2><p id="offlineReport"></p><button id="welcomeClose">Continue</button></div></section>
+    <div id="shop" class="overlay"><div class="panel"></div></div>
+    <div id="start" class="overlay">
+      <div class="eyebrow">NEW ORLEANS · AFTER HOURS</div>
+      <h1>CRESCENT CITY KINGPIN</h1>
+      <div class="features"><span>Living day / night</span><span>Neon-lit streets</span><span>Nitro getaways</span><span>Priority contracts</span></div>
+      <p>Rise from a corner po-boy shop to kingpin of New Orleans. Beat each gang, then its boss, to take the district and its business. Capture corners, manage your crew and launder dirty cash into <b>$1,000,000 clean capital</b>. No turf means no passive income.</p>
+      <p><b>WASD</b> move · <b>Mouse</b> look · <b>Click</b> shoot · <b>Shift</b> sprint (uses stamina) · <b>E</b> interact / deliver · <b>F</b> vehicle · <b>Space</b> jump · <b>Z</b> dodge · <b>P</b> mission phone · <b>Q</b> weapon selector · <b>X</b> aiming shoulder · <b>1–6</b> weapons · <b>R</b> reload · <b>C</b> cover · <b>T</b> nonlethal takedown · <b>G</b> distraction · hold <b>L</b> lockpick<br />In a car: <b>W S</b> gas and reverse · <b>A D</b> steer · <b>Space</b> brake · <b>B</b> handbrake turn · <b>Shift + W</b> nitro · <b>E</b> get out<br />Shop and import jobs are at Mama Nola's (the gold ring). Chain deliveries for bigger pay; priority contracts rotate every 90 seconds. Esc pauses. Arrow keys also move. <b>M</b> opens City Map. On touch: drag the left joystick to move/drive; drag the city to look. Use CITY MAP to find addresses. Enter signed doors on foot and talk to the attendant at the back desk for services and work.</p>
+      <button id="go">BEGIN / CONTINUE</button><button id="replayIntro">WATCH CINEMATIC INTRO</button><button id="festivalLaunch">FIND PARADE MARSHAL</button><button id="customize">CHOOSE CHARACTER & OUTFIT</button>
+      <label class="quality"><input type="checkbox" id="touchMode" /> Enable touch joystick & action buttons</label>
+      <label class="quality" for="quality">Graphics<select id="quality"><option value="auto">Auto · adaptive mobile performance</option><option value="balanced">Balanced · film lighting & bloom</option><option value="cinematic">Cinematic · full film lighting, materials & shadows</option><option value="performance">Performance · reduced effects / no shadows</option></select></label><p id="graphicsStatus" aria-live="polite"></p>
+    </div>
+    <section id="replayLoading" class="overlay" role="status" aria-label="Preparing safe replay" hidden><h1>PREPARING PRACTICE</h1><p>Saving your original campaign before starting a disposable replay…</p></section>
+    <section id="replayResult" class="overlay" role="dialog" aria-modal="true" aria-label="Replay result" hidden><h1>PRACTICE RESULT</h1><p id="replayResultText"></p><button id="replayReturn">RETURN TO SAVED CAMPAIGN</button></section>
+    <section id="storyEpilogue" class="overlay" role="dialog" aria-modal="true" aria-label="City takeover ending" hidden><h1>THE FUTURE OF CRESCENT CITY</h1><p id="storyEpilogueText"></p><button id="storyEpilogueClose">CONTINUE FREE ROAM</button></section>
+    <div id="end" class="overlay" style="display:none"><h1 id="endTitle"></h1><p id="endText"></p><button id="endLegacy">VIEW PROGRESS</button><button onclick="location.reload()">KEEP BUILDING</button></div>
+  </body>
+</html>

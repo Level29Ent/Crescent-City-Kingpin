@@ -5,4 +5,11 @@ dist/
 .env.*
 !.env.example
 /android/
-/ios/
+*.p8
+*.p12
+*.pfx
+*.key
+*.jks
+*.keystore
+*.mobileprovision
+.DS_Store
