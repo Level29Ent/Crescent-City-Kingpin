@@ -1,3 +1,4 @@
+import './ios-compat.ts';
 import {ADVENTURE_ROUTE,adventureObjective,adventureInteract,tickAdventure,hitConvoy,hurtAdventurePassenger} from './city-adventures.ts';
 import {refreshPhone,missionHistory,phonePanel} from './city-phone.ts';
 import {squadDecision,flankPoint} from './squad-tactics.ts';
@@ -80,6 +81,7 @@ import {createStreetLife} from './street-life.ts';
 import { createWeather } from './weather.ts';
 import { mountLevel29Hub } from './level29-hub.ts';
 import './level29-hub.css';
+import './mobile-controls.css';
 // Reserve the toolbar's actual wrapped height (including the optional parade button).
 const toolbar = document.getElementById('toolbar')!;
 new ResizeObserver(() => {
@@ -398,7 +400,7 @@ function updateHud() {
   document.body.dataset.mapPalette=C.accessibility.palette;
   document.documentElement.style.setProperty('--game-text-scale',String(C.accessibility.textScale));
   const labels:Record<string,string>={KeyE:'INTERACT',KeyL:'HOLD LOCKPICK',KeyB:'HANDBRAKE',KeyT:'TAKEDOWN',KeyG:'DISTRACT'};
-  for(const [key,label]of Object.entries(labels)){const button=document.querySelector<HTMLElement>(`[data-control="${key==='KeyT'?'takedown':key==='KeyG'?'distract':key}"]`);if(button)button.textContent=`${label} · ${keyLabel(C.accessibility.bindings[key as keyof typeof C.accessibility.bindings])}`;}
+  for(const [key,label]of Object.entries(labels)){const button=document.querySelector<HTMLElement>(`[data-control="${key==='KeyT'?'takedown':key==='KeyG'?'distract':key}"]`);if(button)button.textContent=document.body.classList.contains('touch-enabled')?label:`${label} · ${keyLabel(C.accessibility.bindings[key as keyof typeof C.accessibility.bindings])}`;}
   $('graphicsStatus').textContent=`${quality.value.toUpperCase()} · ${Math.round(graphics.pixelRatio*100)}% render scale${quality.value==='auto'?` · ${Math.round(frameBudget.fps)} FPS estimate`:''}`;
   const controls=C.living.controls;
   document.body.style.setProperty('--control-scale',String(controls.scale));
@@ -488,8 +490,14 @@ function haptic(pattern:number|number[]){
 const keys = new Set<string>();
 const joystick=mountJoystick($('moveJoystick'),()=>playing&&!managing&&!shopOpen);
 const touchMode=$<HTMLInputElement>('touchMode');
-touchMode.checked=matchMedia('(pointer: coarse)').matches;
-try {const preference=localStorage.getItem('cck.touchMode');if(preference!==null)touchMode.checked=preference==='true';}catch{}
+const nativeTouch=!!(window as any).Capacitor?.isNativePlatform?.();
+touchMode.checked=nativeTouch||matchMedia('(pointer: coarse)').matches||matchMedia('(any-pointer: coarse)').matches;
+try {const preference=localStorage.getItem('cck.touchMode');if(preference!==null&&!nativeTouch)touchMode.checked=preference==='true';}catch{}
+addEventListener('touchstart',()=>{
+ if(touchMode.checked)return;
+ let preference:string|null=null;try{preference=localStorage.getItem('cck.touchMode');}catch{}
+ if(nativeTouch||preference===null){touchMode.checked=true;applyTouchMode();}
+}, {passive:true});
 function measureTouchControls(){
  const actions=document.querySelector<HTMLElement>('.touchActions')!;
  const height=touchMode.checked?Math.ceil(Math.max(actions.getBoundingClientRect().height,$('moveJoystick').getBoundingClientRect().height)):0;
@@ -593,7 +601,7 @@ function beginIntro(){
   introElapsed=0;introActive=true;playing=false;
   $('start').style.display='none';$('cinematic').hidden=false;$('hud').style.display='none';
   keys.clear();joystick.reset();mouseDown=aimHeld=false;locked=false;
-  document.exitPointerLock();sound.start();
+  document.exitPointerLock?.();sound.start();
 }
 $("go").addEventListener("click", () => {
   if(needsCharacter){beginIntro();return;}
@@ -681,7 +689,7 @@ function openShop() {
   shopOpen = true;
   mouseDown = aimHeld = false; keys.clear();joystick.reset();
   sound.engine(null); sound.siren(false);
-  document.exitPointerLock();
+  document.exitPointerLock?.();
   renderShop();
   $("shop").style.display = "flex";
   sfx("door");
@@ -693,13 +701,13 @@ function closeShop() {
   lock();
 }
 
-function openCityPhone(){if(!playing||managing||shopOpen||P.deadT>0||weaponWheelOpen)return;phoneOpen=true;playing=false;keys.clear();joystick.reset();mouseDown=aimHeld=false;locked=false;document.exitPointerLock();sound.engine(null);sound.tires(false);sound.siren(false);sound.world(false);refreshPhone(C);phonePanel(C,$('phoneContent'),{route(p){selectedLocation=p;target={x:p.x,z:p.z,name:p.name};},close:closeCityPhone,changed:saveGame});$('cityPhone').hidden=false;$('phoneClose').focus();saveGame();}
+function openCityPhone(){if(!playing||managing||shopOpen||P.deadT>0||weaponWheelOpen)return;phoneOpen=true;playing=false;keys.clear();joystick.reset();mouseDown=aimHeld=false;locked=false;document.exitPointerLock?.();sound.engine(null);sound.tires(false);sound.siren(false);sound.world(false);refreshPhone(C);phonePanel(C,$('phoneContent'),{route(p){selectedLocation=p;target={x:p.x,z:p.z,name:p.name};},close:closeCityPhone,changed:saveGame});$('cityPhone').hidden=false;$('phoneClose').focus();saveGame();}
 function closeCityPhone(){phoneOpen=false;$('cityPhone').hidden=true;startPlaying();}
 $('phoneOpen').onclick=openCityPhone;$('phoneClose').onclick=closeCityPhone;
 function equipActionWeapon(index:number){if(!P.owned[index])return;P.weapon=index;reloading=0;sfx('click');}
 function openWeaponWheel(){
  if(!playing||managing||shopOpen||P.deadT>0||inside)return;
- weaponWheelOpen=true;playing=false;sound.engine(null);sound.tires(false);sound.siren(false);sound.world(false);keys.clear();joystick.reset();mouseDown=aimHeld=false;locked=false;document.exitPointerLock();
+ weaponWheelOpen=true;playing=false;sound.engine(null);sound.tires(false);sound.siren(false);sound.world(false);keys.clear();joystick.reset();mouseDown=aimHeld=false;locked=false;document.exitPointerLock?.();
  const root=$('weaponChoices');root.replaceChildren();for(const [i,w]of WEAPONS.entries()){
   const button=document.createElement('button');button.textContent=`${i+1} · ${w.name}${P.owned[i]?` · ${ammo[i]}/${MAGAZINES[i]}`:' · LOCKED'}`;button.disabled=!P.owned[i];button.setAttribute('aria-pressed',String(i===P.weapon));button.onclick=()=>{equipActionWeapon(i);closeWeaponWheel();};root.append(button);
  }
@@ -715,9 +723,14 @@ function vehicleAction(){
  const car=vehicles.filter(v=>v!==roadblock?.vehicle&&Math.abs(v.speed)<2&&(v.garage===undefined||!C.expansion.runs.some(r=>r.car===v.garage))&&dist2(P.x,P.z,v.x,v.z)<4.5).sort((a,b)=>dist2(P.x,P.z,a.x,a.z)-dist2(P.x,P.z,b.x,b.z))[0];
  if(car)boardCityVehicle(car);else feed('No accessible stopped vehicle nearby. Walk closer to a parked car.');
 }
-$('holdObjective').addEventListener('pointerdown',e=>{if(!playing||managing||shopOpen)return;e.preventDefault();actionHeld=true;$('holdObjective').setPointerCapture(e.pointerId);});
+$('holdObjective').addEventListener('pointerdown',e=>{if(!playing||managing||shopOpen)return;e.preventDefault();actionHeld=true;try{$('holdObjective').setPointerCapture(e.pointerId);}catch{/* Release is also handled on window. */}});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])$('holdObjective').addEventListener(event,()=>actionHeld=false);
 window.addEventListener('blur',()=>actionHeld=false);
+let holdObjectivePointer:number|null=null;
+$('holdObjective').addEventListener('pointerdown',e=>{if(actionHeld)holdObjectivePointer=e.pointerId;});
+for(const event of ['pointerup','pointercancel'] as const)window.addEventListener(event,e=>{
+ if(e.pointerId===holdObjectivePointer){actionHeld=false;holdObjectivePointer=null;}
+});
 
 // ───────── interaction ─────────
 function boardCityVehicle(v:Vehicle){
@@ -745,7 +758,7 @@ function interact() {
   if(C.pursuits.active?.kind==='campaign'){const key=missionCard(C)!.key,step=C.pursuits.active.step,result=pursuitInteract(C,cityPursuitContext());if(result){feed(result);if(!C.pursuits.active){missionCompletionKey=result.startsWith('CAMPAIGN COMPLETE')?key:null;cleanupCityPursuitActors();target=null;}else if(C.pursuits.active.step!==step)cleanupCityPursuitActors();saveGame();watchMission();return;}}
   if(C.pursuits.active?.kind==='raid'){const result=pursuitInteract(C,cityPursuitContext());if(result){feed(result);C.pursuits.report=result;if(!C.pursuits.active){missionCompletionKey=watchedMission?.card.key??null;target=null;selectedLocation=null;}saveGame();return;}}
   if(C.pursuits.active&&C.pursuits.active.kind!=='raid'&&C.pursuits.active.kind!=='campaign'&&C.pursuits.active.kind!=='adventure'){const key=missionCard(C)!.key,result=pursuitInteract(C,cityPursuitContext());if(result){if(result.startsWith('Passenger boarded.')&&P.car)P.car.rig.openDoor('passenger');feed(result);C.pursuits.report=result;if(!C.pursuits.active){if(/^(RACE WON|RACE FINISHED|FARE COMPLETE|FISH LANDED|CITY CONTRACT COMPLETE)/.test(result))missionCompletionKey=key;cleanupCityPursuitActors();target=null;selectedLocation=null;}saveGame();return;}}
-  if(C.kingpin.active){const previousKind=C.kingpin.active.kind,previousStep=C.kingpin.active.step,previousKey=missionCard(C)?.key,result=ventureInteract(C,ventureContext());if(result){if(previousKey&&!C.kingpin.active&&(result.startsWith('Relief delivered.')||result.startsWith('Witness safe.')))missionCompletionKey=previousKey;feed(result);C.kingpin.report=result;if(!C.kingpin.active||C.kingpin.active.step!==previousStep)cleanupVentureActors();if(!C.kingpin.active){target=null;selectedLocation=null;if(previousKind==='takeover'&&C.kingpin.takeoverWon){$('storyEpilogueText').textContent=result;$('storyEpilogue').hidden=false;playing=false;keys.clear();document.exitPointerLock();}}saveGame();return;}}
+  if(C.kingpin.active){const previousKind=C.kingpin.active.kind,previousStep=C.kingpin.active.step,previousKey=missionCard(C)?.key,result=ventureInteract(C,ventureContext());if(result){if(previousKey&&!C.kingpin.active&&(result.startsWith('Relief delivered.')||result.startsWith('Witness safe.')))missionCompletionKey=previousKey;feed(result);C.kingpin.report=result;if(!C.kingpin.active||C.kingpin.active.step!==previousStep)cleanupVentureActors();if(!C.kingpin.active){target=null;selectedLocation=null;if(previousKind==='takeover'&&C.kingpin.takeoverWon){$('storyEpilogueText').textContent=result;$('storyEpilogue').hidden=false;playing=false;keys.clear();document.exitPointerLock?.();}}saveGame();return;}}
   if(C.living.active){
     const result=operationInteract(C,operationContext());
     if(result){feed(result);if(!C.living.active){cleanupOperationActors();target=null;selectedLocation=null;sfx('cash');}saveGame();return;}
@@ -1231,8 +1244,8 @@ function updateWalking(dt: number) {
     dx /= m;
     dz /= m;
     moving = (aimHeld?2.5:crouched?2.6:run ? 8.2*(C.legacy.trait==='enforcer'?.85:1) : 5)*Math.min(1,Math.hypot(f,s));
-    walkVelocity.x+=(dx*moving-walkVelocity.x)*(1-Math.exp(-14*dt));
-    walkVelocity.y+=(dz*moving-walkVelocity.y)*(1-Math.exp(-14*dt));
+    walkVelocity.x+=(dx*moving-walkVelocity.x)*(1-Math.exp(-20*dt));
+    walkVelocity.y+=(dz*moving-walkVelocity.y)*(1-Math.exp(-20*dt));
     slide(P, walkVelocity.x * dt, walkVelocity.y * dt, 0.5);
     if (!shooting) {
       const target = Math.atan2(dx, dz);
@@ -1329,7 +1342,7 @@ function updateEconomy(dt: number) {
   if (!practice && C.clean >= GOAL && !P.won && !C.expansion.completed.includes("millionKingpin")) {
     C.expansion.completed.push("millionKingpin");
     P.won = true;
-    document.exitPointerLock();
+    document.exitPointerLock?.();
     $("endTitle").textContent = "KINGPIN OF NEW ORLEANS";
     $("endText").textContent = `You reached $${GOAL.toLocaleString()} clean capital. Your empire has arrived.`;
     playing = false; saveGame();
@@ -1415,17 +1428,19 @@ function updateCamera(dt: number) {
   const dy = Math.sin(pitch+recoil);
   const dz = Math.cos(yaw) * cp;
   const driving = !!P.car;
-  const tx = P.x - Math.cos(yaw) * (driving ? 0 : 0.9*shoulder);
-  const tz = P.z + Math.sin(yaw) * (driving ? 0 : 0.9*shoulder);
+  const portrait=camera.aspect<1;
+  const shoulderOffset=driving?0:(portrait?(aimHeld?.45:.25):.9)*shoulder;
+  const tx = P.x - Math.cos(yaw) * shoulderOffset;
+  const tz = P.z + Math.sin(yaw) * shoulderOffset;
   const ty = driving ? 1.8 : 1.7+actionMotion.height*.7;
-  const dist = (driving ? camDist + 3 : aimHeld ? 3.2 : camDist);
+  const dist = (driving ? camDist + 3 : aimHeld ? 3.2 : camDist) + (portrait&&!aimHeld?1.5:0);
   const free = castWorld(tx, ty, tz, -dx, -dy, -dz, dist + 0.4);
   const use = Math.max(1, Math.min(dist, free - 0.4));
   camPos.set(tx - dx * use, Math.max(0.6, ty - dy * use), tz - dz * use);
   camLook.set(tx + dx * 30, ty + dy * 30, tz + dz * 30);
-  camera.position.lerp(camPos,1-Math.exp(-18*dt));
+  if(cameraReset){camera.position.copy(camPos);cameraReset=false;}else camera.position.lerp(camPos,1-Math.exp(-18*dt));
   camera.lookAt(camLook);
-  const targetFov = driving ? 68 + Math.min(14, Math.abs(P.car!.speed) * 0.4) + (boosting ? 6 : 0) : aimHeld ? 52 : 62;
+  const targetFov = driving ? 68 + Math.min(14, Math.abs(P.car!.speed) * 0.4) + (boosting ? 6 : 0) : aimHeld ? 52 : portrait?70:62;
   camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 5);
   camera.updateProjectionMatrix();
 }
@@ -1514,7 +1529,7 @@ function saveGame(manual = false) {
 }
 $('paradeView').onclick=()=>{
   if(C.expansion.mission?.id!=='parade')return;
-  if(!balcony){balconyWasPlaying=playing;playing=false;balcony=true;keys.clear();mouseDown=aimHeld=false;document.exitPointerLock();$('start').style.display='none';$('hud').style.display='none';$('paradeView').textContent='RETURN TO PLAY';}
+  if(!balcony){balconyWasPlaying=playing;playing=false;balcony=true;keys.clear();mouseDown=aimHeld=false;document.exitPointerLock?.();$('start').style.display='none';$('hud').style.display='none';$('paradeView').textContent='RETURN TO PLAY';}
   else {balcony=false;$('hud').style.display='';playing=balconyWasPlaying;$('paradeView').textContent='PARADE BALCONY';if(playing)lock();else $('start').style.display='flex';}
 };
 let wasPlaying = false;
@@ -1597,8 +1612,16 @@ const empire = createEmpireUI({
   enterBuilding(id) { const def=INTERIORS.find(b=>b.id===id);if(def){enterInterior(def);if(inside){wasPlaying=true;startPlaying();}} },
   campaign: C,
   pause(open) {
-    if (open) { actionHeld=false;if(balcony){balcony=false;$('hud').style.display='';playing=balconyWasPlaying;$("paradeView").textContent="PARADE BALCONY";} wasPlaying = playing; managing = true; keys.clear(); joystick.reset(); lookDragging=false;mouseDown = aimHeld = false; document.exitPointerLock(); }
-    else { managing = false; playing = wasPlaying; if (playing) { $('start').style.display = 'none'; lock(); } }
+    if (open) { actionHeld=false;if(balcony){balcony=false;$('hud').style.display='';playing=balconyWasPlaying;$("paradeView").textContent="PARADE BALCONY";} wasPlaying = playing; managing = true; keys.clear(); joystick.reset(); lookDragging=false;mouseDown = aimHeld = false; document.exitPointerLock?.(); }
+    else {
+      managing = false; playing = wasPlaying;
+      if(needsCharacter&&!introActive){needsCharacter=false;startPlaying();saveGame();return;}
+      if (playing) { $('start').style.display = 'none'; lock(); }
+      else if($('start').style.display==='none'&&$('pauseMenu').hidden&&!introActive&&!phoneOpen&&!weaponWheelOpen&&!shopOpen&&!balcony&&!P.won&&$('replayResult').hidden&&$('storyEpilogue').hidden){
+        // Never leave the player in a visible city with no active controls.
+        pauseRun();
+      }
+    }
   },
   changed() { if(!C.pursuits.active)cleanupCityPursuitActors();syncDisguiseAppearance(); sound.station(C.kingpin.radio,districtAt(P.x,P.z)); for(const v of vehicles)if(v.garage!==undefined)syncVehiclePlate(v); if(!C.kingpin.active)cleanupVentureActors(); if(!C.living.active)cleanupOperationActors(); if(C.stats.cleaned>lastCleaned){lastCleaned=C.stats.cleaned;sfx('cash');$('cashBurst').classList.remove('animate');void $('cashBurst').offsetWidth;$('cashBurst').classList.add('animate');} if (battle?.defending && C.defense?.block !== battle.block) clearBattle(); for (const a of unlock(C)) feed(`Achievement: ${a}`); updateHud();watchMission(); saveGame(); sfx('click'); },
   notice: feed, location: () => ({ x:P.x, z:P.z, district:districtAt(P.x,P.z) }),
@@ -1651,7 +1674,7 @@ for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-c
   clearTouchActions.push(clear);
   element.addEventListener('pointerdown', e => {
     e.preventDefault(); if (!playing || managing || shopOpen || owner!==null) return;
-    try{element.setPointerCapture(e.pointerId);}catch{return;}
+    try{element.setPointerCapture(e.pointerId);}catch{/* Window listeners still release this control. */}
     owner=e.pointerId;element.classList.add('l29-pressed');haptic(8);
     if (code === 'fire') mouseDown = true;
     else if (code === 'aim') aimHeld = true;
@@ -1670,21 +1693,42 @@ for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-c
   });
   element.addEventListener('pointerup', release); element.addEventListener('pointercancel', release);
   element.addEventListener('lostpointercapture', release);
+  addEventListener('pointerup',release);addEventListener('pointercancel',release);
 }
 let touchLook: { id: number; x: number; y: number } | null = null;
 renderer.domElement.addEventListener('pointerdown', e => {
-  if (e.pointerType !== 'touch' || !playing || managing || shopOpen) return;
+  if (e.pointerType !== 'touch' || !playing || managing || shopOpen || introActive || balcony) return;
   e.preventDefault();
+  const leftHanded=document.body.classList.contains('left-handed');
+  const movementSide=leftHanded?e.clientX>innerWidth*.68:e.clientX<innerWidth*.32;
+  if(touchMode.checked&&movementSide&&e.clientY>innerHeight*.55){
+    joystick.begin(e,true);return;
+  }
+  if(touchLook&&e.isPrimary)touchLook=null;
   if(touchLook)return;
-  touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId);
+  touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  try{renderer.domElement.setPointerCapture(e.pointerId);}catch{/* Window listeners continue tracking the drag. */}
 });
-renderer.domElement.addEventListener('pointermove', e => {
+addEventListener('pointermove', e => {
   if (!touchLook || e.pointerId !== touchLook.id) return;
-  yaw -= (e.clientX - touchLook.x) * .004*C.lifestyle.lookSensitivity; pitch = Math.max(-.7, Math.min(.45, pitch - (e.clientY - touchLook.y) * .004*C.lifestyle.lookSensitivity*(C.lifestyle.invertLook?-1:1)));
+  if(!playing||managing||shopOpen){touchLook=null;return;}
+  yaw -= (e.clientX - touchLook.x) * .005*C.lifestyle.lookSensitivity; pitch = Math.max(-.7, Math.min(.45, pitch - (e.clientY - touchLook.y) * .005*C.lifestyle.lookSensitivity*(C.lifestyle.invertLook?-1:1)));
   touchLook.x = e.clientX; touchLook.y = e.clientY;
 });
-for(const event of ['pointerup','pointercancel','lostpointercapture'] as const)
-  renderer.domElement.addEventListener(event,e=>{if(touchLook?.id===e.pointerId)touchLook=null;});
+for(const event of ['pointerup','pointercancel'] as const)
+  addEventListener(event,e=>{if(touchLook?.id===e.pointerId)touchLook=null;});
+renderer.domElement.addEventListener('lostpointercapture',e=>{if(touchLook?.id===e.pointerId)touchLook=null;});
+// Prevent iOS page zoom and scrolling gestures during play without blocking menu scrolling.
+for(const type of ['gesturestart','gesturechange','gestureend'])document.addEventListener(type,e=>e.preventDefault(),{passive:false});
+for(const type of ['touchstart','touchmove'] as const)renderer.domElement.addEventListener(type,e=>{
+ if(playing&&e.cancelable)e.preventDefault();
+},{passive:false});
+let cameraReset=false;
+const recenterCamera=document.getElementById('recenterCamera')!;
+recenterCamera.addEventListener('click',()=>{
+ if(!playing||managing||shopOpen||inside)return;
+ yaw=P.car?P.car.h:P.heading;pitch=0;cameraReset=true;
+});
 function releaseAllTouch(){
   clearTouchActions.forEach(clear=>clear());touchLook=null;keys.clear();joystick.reset();
   lookDragging=false;mouseDown=aimHeld=false;actionHeld=false;raidInteractHeld=false;
@@ -1739,7 +1783,7 @@ $('holdUp').onclick=()=>{
  if(startRaid(C,inside.def.id,inside.def.id,inside.x,inside.z,inside.backroom?'safe':'register')){if(P.job){P.job=null;feed('Import delivery cancelled without pay.');}feed(inside.backroom?'Quiet safe job started. Hold Interact at the safe marker for 8 seconds, then escape.':'HOLD-UP! Customers panic. Hold INTERACT at the register to fill your bag, then escape.');saveGame();}
  else feed('Reach a robbable register after onboarding with no other job active. Recently robbed shops need time to recover.');
 };
-const heldInteract=(e:PointerEvent)=>{if(!inside||!playing||managing||shopOpen)return;e.preventDefault();raidInteractHeld=true;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);};
+const heldInteract=(e:PointerEvent)=>{if(!inside||!playing||managing||shopOpen)return;e.preventDefault();raidInteractHeld=true;try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}catch{/* Release is also handled on window. */}};
 for(const id of ['raidInteract']){const b=$(id);b.addEventListener('pointerdown',heldInteract);for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>raidInteractHeld=false);}
 window.addEventListener('blur',()=>raidInteractHeld=false);
 $('contextAction').onclick=interact;
@@ -2070,7 +2114,7 @@ function updateMicroEvents(dt:number){
  if(C.legacy.lastHeat>=30&&C.heat<30){C.legacy.copsOutrun++;saveGame();}C.legacy.lastHeat=C.heat;
  effectClock-=dt;if(effectClock<=0){effectClock=.12;if(boosting&&P.car){tireSmoke.burst(P.x-Math.sin(P.car.h)*2,.2,P.z-Math.cos(P.car.h)*2);sound.nitro();}}
 }
-function pauseRun(){releaseAllTouch();playing=false;keys.clear();joystick.reset();mouseDown=aimHeld=false;$('pauseMenu').hidden=false;locked=false;document.exitPointerLock();}
+function pauseRun(){releaseAllTouch();playing=false;keys.clear();joystick.reset();mouseDown=aimHeld=false;$('pauseMenu').hidden=false;locked=false;document.exitPointerLock?.();}
 $('endLegacy').onclick=()=>{$('end').style.display='none';empire.open('Progress');};
 $('pauseButton').onclick=pauseRun;$('resumeRun').onclick=startPlaying;$('pauseSave').onclick=()=>saveGame(true);
 $('exportSave').onclick=()=>{if(practice){$('saveNotice').textContent='Export is disabled during replay. Return to your saved campaign first.';return;}saveGame();const code=encodeSave(C,snapshotPlayer());$<HTMLTextAreaElement>('importCode').value=code;$('saveNotice').textContent='Copy this code to your other device. Keep it private: it contains your alias and progress.';};
@@ -2113,7 +2157,7 @@ function updateReplay(dt:number){
  if(!practice||practice.finished)return;practice.elapsed+=dt;
  if(P.deadT>0||!replayActive(C,practice.choice)){
   const completed=P.deadT<=0&&replayCompleted(C,practice.choice),passed=replayVerdict(completed,practice.elapsed,practice.shots,practice.challenge);
-  practice.finished=true;playing=false;keys.clear();mouseDown=aimHeld=false;document.exitPointerLock();
+  practice.finished=true;playing=false;keys.clear();mouseDown=aimHeld=false;document.exitPointerLock?.();
   $('replayResultText').textContent=`${practice.choice.name}: ${completed?'Mission complete':'Mission ended'} · ${practice.elapsed.toFixed(1)}s · ${practice.shots} player shots · ${passed?'CHALLENGE PASSED':'CHALLENGE NOT MET'}. All practice rewards, costs and choices are discarded. Return to reload your saved campaign.`;
   $('replayResult').hidden=false;
  }
@@ -2227,7 +2271,7 @@ hub=mountLevel29Hub({
   if(replayPreparing||introActive)return false;
   if(fromPause){if($('pauseMenu').hidden)return false;$('pauseMenu').hidden=true;}
   else if($('start').style.display==='none')return false;
-  releaseAllTouch();document.exitPointerLock();sound.start();return true;
+  releaseAllTouch();document.exitPointerLock?.();sound.start();return true;
  },
  close(to){
   if(to==='pause')$('pauseMenu').hidden=false;

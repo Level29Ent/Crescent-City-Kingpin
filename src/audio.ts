@@ -43,7 +43,7 @@ export class AudioController {
   }
   start() {
     if (this.ctx) { if(!this.suspended)void this.ctx.resume().catch(()=>{}); return; }
-    try { this.ctx = new AudioContext(); } catch { return; }
+    try { const Audio = window.AudioContext || (window as any).webkitAudioContext; this.ctx = new Audio(); } catch { return; }
     const c = this.ctx;
     const limiter = c.createDynamicsCompressor();
     this.master = c.createGain(); this.master.connect(limiter).connect(c.destination);

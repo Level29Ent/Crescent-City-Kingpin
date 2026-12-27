@@ -32,7 +32,7 @@ export function mountShowroom(parent: HTMLElement, style: number | 'cash' | 'cha
   const render=()=>{if(disposed||!canvas.isConnected)return;const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.render(scene,camera);};
   const resize=new ResizeObserver(render);resize.observe(canvas);
   let last:number|null=null;
-  canvas.onpointerdown=e=>{last=e.clientX;canvas.setPointerCapture(e.pointerId);};
+  canvas.onpointerdown=e=>{last=e.clientX;try{canvas.setPointerCapture(e.pointerId);}catch{/* Dragging still works while over the preview. */}};
   canvas.onpointermove=e=>{if(last===null)return;object.rotation.y+=(e.clientX-last)*.012;last=e.clientX;render();};
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>last=null;
   function dispose(){if(disposed)return;disposed=true;resize.disconnect();observer.disconnect();disposeWardrobe();disposeStyle();vehicle?.dispose();person?.dispose();renderer.dispose();}

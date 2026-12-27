@@ -1,0 +1,197 @@
+/* Mobile gameplay controls: separate thumb zones and passive HUD layers. */
+body.touch-enabled #app > canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.touch-enabled #touchControls {
+  pointer-events: none;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(var(--toolbar-height) + max(16px, env(safe-area-inset-bottom)));
+}
+body.touch-enabled .touchMove { pointer-events: none; width: 40%; max-width: 200px; }
+body.touch-enabled .touchMove #moveJoystick {
+  width: min(140px, calc(35vw / var(--control-scale, 1)));
+  height: min(140px, calc(35vw / var(--control-scale, 1)));
+  margin: 0;
+  box-sizing: border-box;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  border: 2px solid #d4b478cc;
+  background: radial-gradient(circle, #3b3024a6 0 45%, #17130fd9 46% 100%);
+  box-shadow: inset 0 0 0 5px #17130f55, inset 0 0 18px #000a, 0 5px 16px #0007;
+}
+body.touch-enabled.left-handed .touchMove #moveJoystick { margin-left: auto; }
+body.touch-enabled #moveJoystick .joystick-knob {
+  width: 44%;
+  height: 44%;
+  box-sizing: border-box;
+  background: radial-gradient(circle at 35% 28%, #f1dfb8, #b99a65 48%, #725632 100%);
+  border: 2px solid #f4e6c6;
+  box-shadow: 0 4px 8px #0009;
+}
+body.touch-enabled #moveJoystick .joystick-label { bottom: 8px; font-size: 9px; font-weight: 700; color: #f4e6c6; }
+body.touch-enabled #moveJoystick.joystick-active { border-color: #ffe3a2; }
+body.touch-enabled .touchActions { pointer-events: none; }
+body.touch-enabled #touchControls button {
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  box-sizing: border-box;
+  min-height: 46px;
+  font-size: 11px;
+  border-color: #d4b478b8 !important;
+  background: linear-gradient(180deg, #3a3026ed, #211b16f2) !important;
+  color: #fff3d9 !important;
+}
+body.touch-enabled #touchControls button.l29-pressed { background: #8b6233f2 !important; }
+body.touch-enabled #touchControls [data-control="fire"] { border-color: #e6a17c !important; }
+#touchControls.menu-obscured *, body.l29-menu #touchControls * { pointer-events: none !important; }
+
+#recenterCamera { display: none; }
+body.touch-enabled #touchControls #recenterCamera {
+  display: block;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  min-width: 76px;
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+body.touch-enabled.left-handed #touchControls #recenterCamera { right: auto; left: 0; }
+body[data-control-mode="inside"] #touchControls #recenterCamera { display: none; }
+
+body.touch-enabled #hud,
+body.touch-enabled #hud .hud-top,
+body.touch-enabled #hud .hud-bottom,
+body.touch-enabled #stats,
+body.touch-enabled #city,
+body.touch-enabled #feed,
+body.touch-enabled #mini,
+body.touch-enabled .minimap-card { pointer-events: none; }
+body.touch-enabled #hud button,
+body.touch-enabled #hud a,
+body.touch-enabled #hud input,
+body.touch-enabled #hud select { pointer-events: auto; }
+body.touch-enabled #hud .hud-top { max-height: 38%; }
+body.touch-enabled #toolbar {
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  transform: none;
+  width: auto;
+  max-width: none;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+body.touch-enabled #toolbar button { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+body.touch-enabled #manage { order: -3; }
+body.touch-enabled #openCityMap { order: -2; }
+body.touch-enabled #pauseButton { order: -1; }
+.overlay[hidden], #touchControls[hidden] { display: none !important; pointer-events: none !important; }
+
+#skipIntro { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); min-height: 44px; }
+#empireClose { flex-shrink: 0; min-height: 44px; }
+#empire .empire-shell { box-sizing: border-box; }
+#empireContent { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+
+@media (max-width: 760px) {
+  body.touch-enabled .touchActions { width: calc(56% / var(--control-scale, 1)); max-width: none; }
+  .character-preview-panel { position: relative; top: auto; }
+  .character-preview-panel .garage-preview { height: 170px; }
+  #empire { padding: max(8px, env(safe-area-inset-top)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+}
+@media (max-height: 550px) {
+  body.touch-enabled .touchMove #moveJoystick {
+    width: min(116px, 30vh);
+    height: min(116px, 30vh);
+  }
+  body.touch-enabled .touchActions { width: calc(56% / var(--control-scale, 1)); max-width: 420px; }
+  body.touch-enabled #touchControls button { min-height: 44px; }
+  body.touch-enabled #touchControls #recenterCamera { bottom: calc(100% + 4px); min-height: 40px; }
+  body.touch-enabled #hud .hud-top { max-height: 40%; }
+  #empire { padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  #empire .empire-shell { overflow-y: auto; }
+  #empireSummary { display: none; }
+  .character-preview-panel .garage-preview { height: 130px; }
+}
+
+/* Keep the lower HUD clear of the camera button. */
+body.touch-enabled .hud-bottom {
+ margin-bottom: calc(var(--toolbar-height) + var(--touch-height) + max(24px, env(safe-area-inset-bottom)) + 48px);
+}
+
+@media (max-height: 550px) {
+  body.touch-enabled #hud .hud-top {
+    grid-template-columns: minmax(0, 180px) minmax(0, 1fr) minmax(0, 180px);
+    grid-template-areas: "stats objective city" "details details details" "notices notices notices";
+    gap: 4px 8px;
+    max-height: none;
+    overflow: visible;
+    flex: 0 0 auto;
+  }
+  body.touch-enabled #stats,
+  body.touch-enabled #city { padding: 4px 7px; line-height: 1.15; }
+  body.touch-enabled #cityTime,
+  body.touch-enabled #reserveLabel,
+  body.touch-enabled #reserve,
+  body.touch-enabled #armor { display: none; }
+  body.touch-enabled #stats .bar { margin-top: 3px; }
+  body.touch-enabled #hudDetailsToggle { min-height: 36px; margin-top: 3px; padding: 3px 6px; }
+  body.touch-enabled #obj { max-height: 70px; }
+  body.touch-enabled #hudDetails { max-height: 100px; }
+  body.touch-enabled .hud-notices { max-height: 70px; }
+  body.touch-enabled .touchActions { width: calc(50% / var(--control-scale, 1)); max-width: 360px; }
+  body.touch-enabled .hud-bottom {
+    margin-bottom: calc(var(--toolbar-height) + var(--touch-height) + max(16px, env(safe-area-inset-bottom)) + 8px);
+  }
+  body.touch-enabled .minimap-card { margin-bottom: 48px; }
+
+  #empire .empire-shell { width: 100%; height: 100%; padding: 8px 12px; border-radius: 8px; }
+  #empire .empire-shell header h1 { font-size: 20px; margin: 0; letter-spacing: 1px; }
+  #empire .empire-shell header { margin-bottom: 4px; }
+  #empireTabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  #empireTabs button { flex: 0 0 auto; min-height: 40px; }
+  #empireContent { min-height: 0; touch-action: pan-y; }
+  #empireContent h2 { margin: 6px 0; }
+  #empireContent p { margin: 6px 0; }
+}
+
+@media (max-height: 550px) {
+  body.touch-enabled #touchControls #recenterCamera { right: auto; left: 0; bottom: calc(100% + 4px); }
+  body.touch-enabled.left-handed #touchControls #recenterCamera { left: auto; right: 0; }
+  body.touch-enabled .minimap-card { margin-bottom: 0; }
+  body.touch-enabled #missionGuide {
+    left: calc(max(12px, env(safe-area-inset-left)) + 140px);
+    bottom: calc(var(--toolbar-height) + var(--touch-height) + max(16px, env(safe-area-inset-bottom)) + 8px);
+    max-width: calc(100% - 280px);
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+  body.touch-enabled #neighborhoodIntro {
+    flex-direction: row;
+    justify-content: center;
+    align-items: baseline;
+    gap: 8px;
+    width: min(100%, 420px);
+    justify-self: center;
+    padding: 2px 10px;
+  }
+  body.touch-enabled #neighborhoodIntro strong { font-size: 13px; }
+  body.touch-enabled #neighborhoodTag { display: none; }
+}
+body.touch-enabled #touchControls button { overflow-wrap: normal; word-break: normal; }
+
+@media (max-height: 550px) {
+  body.touch-enabled #missionGuide {
+    top: calc(max(6px, env(safe-area-inset-top)) + 122px);
+    bottom: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}

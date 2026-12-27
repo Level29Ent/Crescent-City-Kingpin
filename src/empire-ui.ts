@@ -40,9 +40,9 @@ export function createEmpireUI(h: EmpireHooks) {
   function card(title: string, text: string) {
     const box = el('article', '', 'empire-card'); box.append(el('h3', title), el('p', text)); content.append(box); return box;
   }
-  function close() { opened = false; overlay.hidden = true; h.pause(false); }
+  function close() { if(!opened)return; opened = false; overlay.hidden = true; h.pause(false); }
   function open(tab = 'City Map') {
-    h.milestone(); selected = allowedTabs().includes(tab)?tab:'City Map'; opened = true; overlay.hidden = false; h.pause(true); render();
+    h.milestone(); selected = allowedTabs().includes(tab)?tab:'City Map'; const alreadyOpen=opened; opened = true; overlay.hidden = false; if(!alreadyOpen)h.pause(true); render();
     (document.getElementById('empireClose') as HTMLButtonElement).focus();
   }
   document.getElementById('empireClose')!.onclick = close;
@@ -62,7 +62,8 @@ export function createEmpireUI(h: EmpireHooks) {
     summary.textContent = `${money(c.clean)} clean · ${money(c.dirty)} dirty · Heat ${Math.floor(c.heat)}/100 · ${Math.floor(revenuePerMinute(c))}/min from turf`;
     const allowed=allowedTabs();if(!allowed.includes(selected))selected='City Map';
     const room=INTERIORS.find(r=>r.id===h.room());
-    overlay.querySelector('h1')!.textContent=room?room.name:'PAUSED';
+    overlay.querySelector('h1')!.textContent=h.creatingCharacter()?'YOUR CHARACTER':room?room.name:'PAUSED';
+    document.getElementById('empireClose')!.textContent=h.creatingCharacter()?'Start playing':'Return to city';
     const visible=siteTabs(h.room()).includes(selected)||selected==='Contact'?[selected,...(room?['Contact','Services']:[])]:['City Map','Objective','Progress','Settings',...(h.creatingCharacter()?['Character']:[])];
     Array.from(nav.children).forEach((b, i) => { (b as HTMLElement).hidden=!visible.includes(tabs[i]!);b.setAttribute('aria-pressed',String(tabs[i]===selected));});
     if(h.replaying()&&selected==='Leaderboard'){card('Leaderboard disabled during practice','Return to your saved campaign before viewing/submitting campaign scores. Replay balances and progress are disposable.');return;}
@@ -178,7 +179,7 @@ export function createEmpireUI(h: EmpireHooks) {
       select('Facial hair',['Clean shaven','Short beard'],c.lifestyle.beard?'Short beard':'Clean shaven',v=>c.lifestyle.beard=v==='Short beard');
       const label = el('label', 'Player alias (public only if you submit a score)', 'field');
       const alias = document.createElement('input'); alias.value = c.alias; alias.maxLength = 24; alias.onchange = () => { c.alias = alias.value.replace(/[^a-zA-Z0-9 _-]/g, '').slice(0,24) || 'New Kingpin'; h.changed(); }; label.append(alias); content.append(label);
-      button(content, 'Apply & return to city', () => { h.appearance(); close(); h.characterConfirmed(); });
+      button(content, 'Apply & return to city', () => { h.appearance(); if(h.creatingCharacter()){close();return;} close(); h.characterConfirmed(); });
     } else if (selected === 'Achievements') {
       content.append(el('p', `Total Cash Cleaned: ${money(c.stats.cleaned)} · Districts/Corners Captured: ${c.stats.captured} · Max Heat Survived: ${Math.floor(c.stats.maxHeat)} · Defenses: ${c.stats.defended}`));
       ACHIEVEMENTS.forEach(a => card(`${c.achievements.includes(a.id) ? 'UNLOCKED' : 'LOCKED'} · ${a.name}`, `${a.description} · ${a.reward}. Rewards unlock automatically once, and survive reloads.`));
